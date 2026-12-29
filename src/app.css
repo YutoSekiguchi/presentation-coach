@@ -165,3 +165,51 @@
     align-items: stretch;
   }
 }
+
+.compact-clock {
+  display: none;
+}
+@media (max-width: 1030px) {
+  .timer-wide {
+    display: none;
+  }
+  .compact-clock {
+    display: grid;
+    gap: 7px;
+    background: var(--paper);
+    padding: 10px 14px;
+    border-radius: 11px;
+    border: 1px solid var(--line);
+    font-variant-numeric: tabular-nums;
+  }
+  .compact-clock b {
+    font-size: 17px;
+  }
+  .compact-clock span {
+    font-size: 12px;
+  }
+  .compact-clock progress {
+    height: 5px;
+  }
+}
+@media (max-width: 520px) {
+  .practice-full .heading {
+    gap: 7px;
+    margin-bottom: 8px;
+  }
+  .practice-full .heading h1 {
+    font-size: 16px;
+  }
+  .practice-full .heading .eyebrow {
+    display: none;
+  }
+  .practice-full .stagecard {
+    max-height: none;
+  }
+  .coach-ctrl .btn {
+    min-height: 40px;
+  }
+  .coach-ctrl select {
+    padding: 7px;
+  }
+}

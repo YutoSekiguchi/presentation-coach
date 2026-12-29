@@ -10,13 +10,14 @@ import {
   RefreshCw,
   Lightbulb,
 } from 'lucide-react'
-import { uid } from './data'
-import { questionFor, promptFor } from './model'
+import { uid, download } from './data'
+import { questionFor, promptFor, followUp } from './model'
 export default function Questions({ deck, index, setIndex }) {
   const { data, set, notify } = useApp(),
     [k, K] = S(0),
     [answer, A] = S(''),
     [custom, C] = S(''),
+    [drill, Drill] = S(false),
     [working, W] = S(false),
     [err, X] = S(''),
     [availability, AV] = S('unavailable'),
@@ -41,6 +42,7 @@ export default function Questions({ deck, index, setIndex }) {
   }, [deck.language])
   E(() => {
     C('')
+    Drill(false)
     A('')
     X('')
     P(false)
@@ -74,6 +76,7 @@ export default function Questions({ deck, index, setIndex }) {
       if (!result?.trim()) throw Error()
       log()
       C(result.trim())
+      Drill(false)
       A('')
       P(false)
     } catch {
@@ -113,7 +116,7 @@ export default function Questions({ deck, index, setIndex }) {
               </select>
             </Field>
             <div className="between">
-              <Tag>{custom ? '端末AI' : info.type + ' ・ 練習問題'}</Tag>
+              <Tag>{custom ? (drill ? '深掘り練習' : '端末AI') : info.type + ' ・ 練習問題'}</Tag>
               {window.speechSynthesis && (
                 <Btn variant="small" icon={AudioLines} onClick={speak}>
                   読み上げ
@@ -160,10 +163,44 @@ export default function Questions({ deck, index, setIndex }) {
                 回答を保存
               </Btn>
             </div>
+            {answer.trim() && (
+              <Btn
+                variant="soft"
+                disabled={working}
+                onClick={() => {
+                  log()
+                  C(followUp(deck, index, answer))
+                  Drill(true)
+                  A('')
+                  P(false)
+                }}
+              >
+                回答をもとに深掘りする
+              </Btn>
+            )}
             <small>「次の質問」に進むと入力した回答も保存します。</small>
           </Section>
           {!!history.length && (
-            <Section title="回答の記録">
+            <Section
+              title="回答の記録"
+              actions={
+                <Btn
+                  variant="small"
+                  onClick={() =>
+                    download(
+                      'questions.md',
+                      history
+                        .map(
+                          (item) => '## ' + item.slide + '枚目　' + item.question + '\n\n' + item.answer,
+                        )
+                        .join('\n\n'),
+                    )
+                  }
+                >
+                  書き出す
+                </Btn>
+              }
+            >
               <div className="list">
                 {history.map((t) => (
                   <details key={t.id}>

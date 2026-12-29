@@ -35,7 +35,16 @@ export function Stage({ deck, index }) {
     </div>
   )
 }
-export function Rehearse({ deck, index, setIndex, complete, audioReady, editSlide }) {
+export function Rehearse({
+  deck,
+  index,
+  setIndex,
+  complete,
+  audioReady,
+  editSlide,
+  activity,
+  settings,
+}) {
   const { page, go, notify, fail } = useApp()
   const [live, run] = S(false),
     [started, begin] = S(false),
@@ -53,7 +62,12 @@ export function Rehearse({ deck, index, setIndex, complete, audioReady, editSlid
     times = R(deck.slides.map(() => 0)),
     at = R(index),
     alive = R(true),
-    flow = R(false)
+    flow = R(false),
+    stillHere = R(page === 'studio')
+  stillHere.current = page === 'studio'
+  E(() => {
+    activity(busy || started)
+  }, [busy, started])
   const s = deck.slides[index],
     target = timings(deck),
     sum = seconds.reduce((a, b) => a + b, 0),
@@ -123,7 +137,7 @@ export function Rehearse({ deck, index, setIndex, complete, audioReady, editSlid
         let stream
         try {
           stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-          if (!alive.current) {
+          if (!alive.current || !stillHere.current) {
             stream.getTracks().forEach((t) => t.stop())
             return
           }
@@ -133,7 +147,7 @@ export function Rehearse({ deck, index, setIndex, complete, audioReady, editSlid
             if (e.data.size) chunks.push(e.data)
           }
           r.onstop = () => {
-            if (chunks.length) audioReady(new Blob(chunks, { type: r.mimeType }))
+            if (alive.current && chunks.length) audioReady(new Blob(chunks, { type: r.mimeType }))
           }
           r.start(1000)
           rec.current = r
@@ -222,6 +236,7 @@ export function Rehearse({ deck, index, setIndex, complete, audioReady, editSlid
     return () => window.removeEventListener('beforeunload', leave)
   }, [started])
   E(() => {
+    if (page !== 'studio') expand(false)
     if (page !== 'studio' && live) {
       pause()
       expand(false)
@@ -234,7 +249,7 @@ export function Rehearse({ deck, index, setIndex, complete, audioReady, editSlid
       e.preventDefault()
       move(index + (e.key === 'ArrowLeft' ? -1 : 1))
     }
-    if (e.key === ' ') {
+    if (e.key === ' ' && !e.repeat) {
       e.preventDefault()
       live ? pause() : play()
     }
@@ -252,6 +267,7 @@ export function Rehearse({ deck, index, setIndex, complete, audioReady, editSlid
         <Btn variant="ghost" icon={expanded ? Minimize2 : Maximize2} onClick={() => expand(!expanded)}>
           {expanded ? '通常表示' : '集中表示'}
         </Btn>
+        {!started && !busy && <Btn onClick={settings}>発表の設定</Btn>}
         {!started && (
           <Btn icon={FolderOpen} onClick={() => go('library')}>
             資料を変更
@@ -260,6 +276,17 @@ export function Rehearse({ deck, index, setIndex, complete, audioReady, editSlid
       </Heading>
       <div className="coach">
         <div className="stack">
+          <div className="compact-clock">
+            <div className="between">
+              <b className={left < 0 ? 'red' : ''}>
+                {left < 0 ? '超過' : '残り'}　{clock(Math.ceil(Math.abs(left)))}
+              </b>
+              <span className={remaining < 0 ? 'red' : ''}>
+                {live ? '計測中' : 'ページ'}　{clock(seconds[index])} / {clock(target[index])}
+              </span>
+            </div>
+            <Meter label="残り時間の目安" value={sum} max={deck.minutes * 60} />
+          </div>
           <Stage deck={deck} index={index} />
           <div className="coach-ctrl">
             <div className="row tight">
@@ -292,7 +319,10 @@ export function Rehearse({ deck, index, setIndex, complete, audioReady, editSlid
                 variant="primary"
                 disabled={busy}
                 icon={live ? Pause : Play}
-                onClick={live ? pause : play}
+                onClick={(e) => {
+                  e.currentTarget.blur()
+                  live ? pause() : play()
+                }}
               >
                 {busy ? '準備中' : live ? '一時停止' : started ? '再開' : '練習を開始'}
               </Btn>
@@ -311,7 +341,12 @@ export function Rehearse({ deck, index, setIndex, complete, audioReady, editSlid
           <Section
             title="話すこと"
             actions={
-              <Btn variant="ghost small" disabled={live} icon={Edit3} onClick={() => editSlide(index)}>
+              <Btn
+                variant="ghost small"
+                disabled={live || busy}
+                icon={Edit3}
+                onClick={() => editSlide(index)}
+              >
                 編集
               </Btn>
             }
@@ -325,7 +360,7 @@ export function Rehearse({ deck, index, setIndex, complete, audioReady, editSlid
         </div>
         <div className="stack">
           <Section
-            className="stack compact"
+            className="stack compact timer-wide"
             title={left < 0 ? '持ち時間を超過' : '残り時間'}
             actions={
               <Tag tone={live ? 'green' : 'gray'}>

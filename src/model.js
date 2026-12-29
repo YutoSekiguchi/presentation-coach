@@ -209,3 +209,31 @@ export function feedback(rec) {
     notes.push('時間配分は目標内です。次は各ページの冒頭で結論を一文で伝えてみましょう。')
   return notes
 }
+
+export function followUp(deck, index, answer) {
+  const en = deck.language === 'en'
+  const s = answer
+    .trim()
+    .split(/[\n。！？!?]/)
+    .sort((a, b) => b.length - a.length)[0]
+    .slice(0, 80)
+  const count = answer
+    .normalize('NFKC')
+    .match(/\d+\s*(?:人|名|participants?|students?|subjects?|learners?|users?)/i)?.[0]
+  if (count)
+    return en
+      ? 'How were the ' + count + ' recruited, and what guided your choice of sample size?'
+      : '「' +
+          count +
+          '」はどのように募集しましたか？　その人数に決めた根拠と、対象者の偏りについて教えてください。'
+  const number = s.match(/\d+(?:\.\d+)?(?:%|人|名|件|ms|秒)?/)?.[0]
+  if (number)
+    return en
+      ? 'You mentioned “' +
+          number +
+          '”. What is the denominator or comparison baseline, and how uncertain is that value?'
+      : '「' + number + '」の算出対象と比較基準を教えてください。ばらつきはどの程度でしたか？'
+  return en
+    ? 'What alternative explanation could account for “' + s + '”, and how would you test it?'
+    : '「' + s + '」には別の説明も考えられます。どんな追加実験があれば、それと区別できますか？'
+}

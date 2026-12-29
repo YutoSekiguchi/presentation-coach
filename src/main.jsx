@@ -1,3 +1,4 @@
+import { useFinder } from './ui'
 import { useState as S, useEffect as E, useMemo as M, useRef as R } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -92,9 +93,15 @@ function App() {
     [audio, A] = S(null),
     [hid, H] = S(''),
     [text, T] = S('')
+  const [activeRun, setRun] = S(false)
   const deck = d.decks.find((x) => x.id === id) || d.decks[0]
   const current = deck ? clamp(index, 0, deck.slides.length - 1) : 0,
     entry = d.history.find((v) => v.id === hid) || d.history[0]
+  const prior =
+    entry &&
+    d.history
+      .slice(d.history.indexOf(entry) + 1)
+      .find((other) => other.deck === entry.deck && other.titles.join('|') === entry.titles.join('|'))
   const audioUrl = M(() => (audio ? URL.createObjectURL(audio) : null), [audio])
   E(
     () => () => {
@@ -195,6 +202,32 @@ function App() {
     A(null)
     go('history')
   }
+  useFinder(() =>
+    activeRun
+      ? []
+      : [
+          ...d.decks.map((x) => ({ label: x.title, type: '発表資料', action: () => pick(x) })),
+          ...d.decks.flatMap((x) =>
+            x.slides.map((s, j) => ({
+              label: s.title,
+              text: x.title + ' ' + s.notes,
+              type: j + 1 + '枚目',
+              action: () => {
+                pick(x)
+                I(j)
+              },
+            })),
+          ),
+          ...d.history.map((r) => ({
+            label: r.title + ' ・ ' + clock(r.total),
+            type: '記録',
+            action: () => {
+              H(r.id)
+              go('history')
+            },
+          })),
+        ],
+  )
   return (
     <>
       {busy && (
@@ -209,13 +242,24 @@ function App() {
           index={current}
           setIndex={I}
           complete={record}
+          activity={setRun}
+          settings={() => {
+            T(deck.paper)
+            Md('settings')
+          }}
           editSlide={editSlide}
           audioReady={A}
         />
       ) : (
         page !== 'history' && start
       )}
-      {page === 'library' && deck && (
+      {page !== 'studio' && activeRun && (
+        <div className="notice between">
+          <span>計測を一時停止しました。資料を変更する前に練習を終了してください。</span>
+          <Btn onClick={() => go('studio')}>練習に戻る</Btn>
+        </div>
+      )}
+      {page === 'library' && deck && !activeRun && (
         <>
           <Heading
             title="発表資料"
@@ -395,6 +439,15 @@ function App() {
                       <p key={t}>{t}</p>
                     ))}
                   </div>
+                  {prior && (
+                    <div className="between">
+                      <b>同じ構成の前回　{clock(prior.total)}</b>
+                      <Tag tone="gray">
+                        {Math.round(Math.abs(entry.total - prior.total))}秒{' '}
+                        {entry.total < prior.total ? '短縮' : '増加'}
+                      </Tag>
+                    </div>
+                  )}
                   <small>バーは実績、縦線は目標時間を示します。</small>
                   {entry.times.map((v, j) => {
                     const scale = Math.max(1, ...entry.targets, ...entry.times)
@@ -408,6 +461,12 @@ function App() {
                             {clock(v)} / {clock(entry.targets[j])}
                           </small>
                         </div>
+                        {prior && (
+                          <small>
+                            前回 {clock(prior.times[j])} ・ 差 {v - prior.times[j] > 0 ? '+' : ''}
+                            {Math.round(v - prior.times[j])}秒
+                          </small>
+                        )}
                         <div className={'time-track ' + (v > entry.targets[j] ? 'over' : '')}>
                           <i style={{ width: (v * 100) / scale + '%' }} />
                           <b style={{ left: (entry.targets[j] * 100) / scale + '%' }} />
@@ -415,6 +474,31 @@ function App() {
                       </div>
                     )
                   })}
+                  <details key={entry.id}>
+                    <summary>文字起こしを入力・修正する</summary>
+                    <form
+                      className="stack compact"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        const value = new FormData(e.currentTarget).get('transcript').trim()
+                        set({ ...d, history: replaceBy(d.history, { ...entry, transcript: value }) })
+                        notify('話速の目安を更新しました')
+                      }}
+                    >
+                      <Field
+                        label="話した内容"
+                        hint="認識結果や手元の発表記録を貼り付けてください。記録時間と合わせて話速を求めます。"
+                      >
+                        <textarea
+                          key={entry.transcript}
+                          defaultValue={entry.transcript}
+                          name="transcript"
+                          maxLength={150000}
+                        />
+                      </Field>
+                      <Btn type="submit">話速を再計算</Btn>
+                    </form>
+                  </details>
                   {entry.transcript && (
                     <details>
                       <summary>文字起こし</summary>
@@ -450,7 +534,7 @@ function App() {
                     </Btn>
                     <Btn
                       variant="primary"
-                      disabled={!d.decks.some((x) => x.id === entry.deck)}
+                      disabled={activeRun || !d.decks.some((x) => x.id === entry.deck)}
                       onClick={() => pick(d.decks.find((x) => x.id === entry.deck))}
                     >
                       もう一度練習

@@ -36,3 +36,14 @@ test('timing feedback', () => {
     feedback({ times: [20], titles: ['x'], total: 20, limit: 10, targets: [10] })[0].includes('超過'),
   )
 })
+
+import { followUp } from '../src/model.js'
+test('offline follow-up asks for evidence', () => {
+  assert.ok(followUp(demo.decks[0], 0, '約30名です。').includes('30名'))
+  assert.ok(followUp({ language: 'en' }, 0, 'Time decreased').includes('alternative'))
+})
+
+test('participant follow-up is about recruitment rather than data variability', () => {
+  assert.match(followUp(demo.decks[0], 0, '２４人です。'), /募集/)
+  assert.match(followUp({ language: 'en' }, 0, 'We included 73 participants.'), /recruited/)
+})

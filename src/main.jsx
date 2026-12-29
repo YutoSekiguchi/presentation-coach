@@ -1,0 +1,589 @@
+import { useState as S, useEffect as E, useMemo as M, useRef as R } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  Boundary,
+  Workspace,
+  Dialog,
+  Btn,
+  Tag,
+  Link,
+  Heading,
+  Field,
+  Section,
+  Blank,
+  Switches,
+  SearchBox,
+  FileBtn,
+  Meter,
+  useKeys,
+  useApp,
+  form,
+  required,
+} from './ui'
+import {
+  uid,
+  localDay,
+  dateText,
+  daysLeft,
+  countdown,
+  clock,
+  safeURL,
+  download,
+  csv,
+  textOf,
+  replaceBy,
+  clamp,
+  repoLink,
+} from './data'
+import './app.css'
+
+import {
+  Play,
+  GalleryHorizontalEnd,
+  Mic2,
+  MessageSquareText,
+  History,
+  ChevronRight,
+  Pencil,
+  Trash2,
+  Plus,
+  FileUp,
+  Download,
+  FolderOpen,
+  ArrowUp,
+  ArrowDown,
+  ClipboardList,
+} from 'lucide-react'
+import { demo, empty, validate, createDeck, timings, feedback, slide } from './model'
+import { importDeck } from './slides'
+import { docs, readDocument } from './reader'
+import Questions from './questions'
+import { Stage, Rehearse } from './session'
+const nav = [
+  ['studio', '練習', Play],
+  ['library', '発表資料', GalleryHorizontalEnd],
+  ['questions', '質疑応答', MessageSquareText],
+  ['history', '練習記録', History],
+]
+const guide = [
+  [
+    '発表資料を追加',
+    'PDFは画像化して表示します。PowerPointはテキストのみです。台本を貼り付ける場合は --- の行で区切ってください。',
+  ],
+  ['時間を決める', '「発表の設定」で持ち時間と言語を決め、各ページの配分の重みを調整します。'],
+  [
+    'リハーサル',
+    '練習開始後、矢印キーでスライド移動。終了・記録で目標と実績を比較します。録音は必要に応じて手動で保存します。',
+  ],
+  [
+    '質疑応答',
+    '5種類の練習問題で回答を練ります。対応端末では準備済みのブラウザ内AIで追加質問を作れます。',
+  ],
+]
+const privacy =
+  'マイクは任意です。文字起こしをオンにするとブラウザの提供元に音声が送られる場合があります。'
+function App() {
+  const { page, go, set, data: d, notify } = useApp(),
+    [id, C] = S(''),
+    [index, I] = S(0),
+    [dialog, Md] = S(''),
+    [editing, Z] = S(0),
+    [busy, B] = S(''),
+    [audio, A] = S(null),
+    [hid, H] = S(''),
+    [text, T] = S('')
+  const deck = d.decks.find((x) => x.id === id) || d.decks[0]
+  const current = deck ? clamp(index, 0, deck.slides.length - 1) : 0,
+    entry = d.history.find((v) => v.id === hid) || d.history[0]
+  const audioUrl = M(() => (audio ? URL.createObjectURL(audio) : null), [audio])
+  E(
+    () => () => {
+      if (audioUrl) URL.revokeObjectURL(audioUrl)
+    },
+    [audioUrl],
+  )
+  const targets = deck ? timings(deck) : []
+  function pick(x, visit = true) {
+    C(x.id)
+    I(0)
+    if (visit) go('studio')
+  }
+  function add(x) {
+    set({ ...d, decks: [x, ...d.decks] })
+    Md('')
+    pick(x, false)
+    go('library')
+    notify('資料を追加しました。持ち時間と内容を確認してください。')
+  }
+  function patch(x) {
+    set({ ...d, decks: replaceBy(d.decks, x) })
+  }
+  function editSlide(j) {
+    Z(j)
+    Md('edit')
+  }
+  const file = (
+    <FileBtn
+      variant="primary"
+      icon={FileUp}
+      accept=".pdf,.pptx,.txt,.md"
+      onFile={async (f) => {
+        B('読込中')
+        try {
+          add(await importDeck(f, B))
+        } finally {
+          B('')
+        }
+      }}
+    >
+      資料を読み込む
+    </FileBtn>
+  )
+  const addText = (
+    <Btn icon={Plus} onClick={() => Md('create')}>
+      テキストで作成
+    </Btn>
+  )
+  const start = (
+    <Section>
+      <Blank
+        title="発表資料を追加しましょう"
+        note="PDFならスライドの見た目を維持できます。PowerPointは文字だけを取り込みます。"
+      >
+        {file}
+        {addText}
+      </Blank>
+    </Section>
+  )
+  function submit(fd) {
+    const f = form(fd)
+    if (dialog === 'create') {
+      const pages = required(f.body)
+        .split(/\r?\n---+\s*\r?\n/)
+        .map((x) => x.trim())
+        .filter(Boolean)
+      if (!pages.length || pages.length > 150) throw Error('1〜150枚にしてください。')
+      add(createDeck(required(f.title), pages, Number(f.minutes)))
+    }
+    if (dialog === 'settings')
+      patch({
+        ...deck,
+        title: required(f.title),
+        language: f.language,
+        minutes: Number(f.minutes),
+        paper: f.paper,
+      })
+    if (dialog === 'edit') {
+      const arr = deck.slides.slice()
+      const base = arr[editing] || slide('', editing)
+      arr[editing] = { ...base, ...f, title: required(f.title), weight: Number(f.weight) }
+      patch({ ...deck, slides: arr })
+    }
+    Md('')
+  }
+  const move = (j, k) => {
+    const arr = deck.slides.slice()
+    const [s] = arr.splice(j, 1)
+    arr.splice(k, 0, s)
+    patch({ ...deck, slides: arr })
+    I(k)
+  }
+  const sheet = deck?.slides[editing]
+  const record = (x) => {
+    set((prev) => ({ ...prev, history: [x, ...prev.history] }))
+    H(x.id)
+    A(null)
+    go('history')
+  }
+  return (
+    <>
+      {busy && (
+        <div className="notice" role="status">
+          読み込み中　{busy}
+        </div>
+      )}
+      {deck ? (
+        <Rehearse
+          key={deck.id + '-' + deck.slides.length + '-' + deck.minutes}
+          deck={deck}
+          index={current}
+          setIndex={I}
+          complete={record}
+          editSlide={editSlide}
+          audioReady={A}
+        />
+      ) : (
+        page !== 'history' && start
+      )}
+      {page === 'library' && deck && (
+        <>
+          <Heading
+            title="発表資料"
+            note="PDFはスライド画像、PPTX・Markdown・テキストは文字を読み込みます。"
+          >
+            {addText}
+            {file}
+          </Heading>
+          <div className="split">
+            <div className="stack">
+              <Section title="資料を選択">
+                <div className="stack compact">
+                  {d.decks.map((x) => (
+                    <button
+                      key={x.id}
+                      className={'item ' + (deck.id === x.id ? 'selected' : '')}
+                      onClick={() => pick(x, false)}
+                    >
+                      <h3>{x.title}</h3>
+                      <small>
+                        {x.slides.length}枚 ・ {x.minutes}分 ・{' '}
+                        {x.language === 'en' ? 'English' : '日本語'}
+                      </small>
+                    </button>
+                  ))}
+                </div>
+              </Section>
+              <p className="muted">
+                レイアウトや図のある資料はPDFで開くと、そのまま練習できます。PDFは120枚、60 MBまで。
+              </p>
+            </div>
+            <div className="stack">
+              <Section
+                className="stack"
+                title={deck.title}
+                actions={
+                  <Btn
+                    icon={Pencil}
+                    onClick={() => {
+                      T(deck.paper)
+                      Md('settings')
+                    }}
+                  >
+                    発表の設定
+                  </Btn>
+                }
+              >
+                <div className="between">
+                  <small>
+                    {deck.minutes}分 ・ {deck.slides.length}枚 ・ 論文{deck.paper ? 'あり' : '未設定'}
+                  </small>
+                  <Btn icon={Play} variant="primary" onClick={() => go('studio')}>
+                    練習画面へ
+                  </Btn>
+                </div>
+                <Stage deck={deck} index={current} />
+                <div className="source-list stack compact">
+                  {deck.slides.map((t, j) => (
+                    <div className="row nowrap" key={t.id}>
+                      <button
+                        className={'item grow ' + (current === j ? 'selected' : '')}
+                        onClick={() => I(j)}
+                      >
+                        <small>
+                          {j + 1}枚目 ・ 目標 {clock(targets[j])}
+                        </small>
+                        <h3>{t.title}</h3>
+                      </button>
+                      <div className="row tight">
+                        <Btn
+                          icon={ArrowUp}
+                          variant="icon ghost"
+                          aria-label="上に移動"
+                          onClick={() => move(j, j - 1)}
+                          disabled={!j}
+                        />
+                        <Btn
+                          icon={ArrowDown}
+                          variant="icon ghost"
+                          aria-label="下に移動"
+                          onClick={() => move(j, j + 1)}
+                          disabled={j === deck.slides.length - 1}
+                        />
+                        <Btn
+                          icon={Pencil}
+                          variant="icon"
+                          aria-label={'スライド' + (j + 1) + 'を編集'}
+                          onClick={() => editSlide(j)}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="between">
+                  <Btn icon={Plus} onClick={() => editSlide(deck.slides.length)}>
+                    スライドを追加
+                  </Btn>
+                  <Btn
+                    variant="ghost warning"
+                    icon={Trash2}
+                    onClick={() => {
+                      if (
+                        confirm('この資料と付属の質疑記録を削除しますか？練習の時間記録は残ります。')
+                      ) {
+                        set({
+                          ...d,
+                          decks: d.decks.filter((x) => x.id !== deck.id),
+                          qa: d.qa.filter((x) => x.deck !== deck.id),
+                        })
+                        I(0)
+                      }
+                    }}
+                  >
+                    資料を削除
+                  </Btn>
+                </div>
+              </Section>
+            </div>
+          </div>
+        </>
+      )}
+      {page === 'questions' && deck && (
+        <Questions key={deck.id} deck={deck} index={current} setIndex={I} />
+      )}
+      {page === 'history' && (
+        <>
+          <Heading title="練習記録" note="目標の時間と、実際に話した時間を比べましょう。">
+            {entry && (
+              <Btn
+                icon={Download}
+                onClick={() =>
+                  csv('practice.csv', [
+                    ['ページ', 'タイトル', '目標（秒）', '実績（秒）'],
+                    ...entry.times.map((t, i) => [
+                      i + 1,
+                      entry.titles[i],
+                      entry.targets[i],
+                      t.toFixed(2),
+                    ]),
+                  ])
+                }
+              >
+                CSVを保存
+              </Btn>
+            )}
+          </Heading>
+          {entry ? (
+            <div className="split">
+              <Section title="記録を選択">
+                <div className="stack compact">
+                  {d.history.map((h) => (
+                    <button
+                      key={h.id}
+                      className={'item ' + (h.id === entry.id ? 'selected' : '')}
+                      onClick={() => H(h.id)}
+                    >
+                      <h3>{h.title}</h3>
+                      <small>
+                        {new Date(h.at).toLocaleString('ja-JP')} ・ {clock(h.total)}
+                      </small>
+                    </button>
+                  ))}
+                </div>
+              </Section>
+              <div className="stack">
+                <Section
+                  className="stack"
+                  title={entry.title}
+                  actions={
+                    <Tag tone={entry.total > entry.limit ? 'amber' : 'green'}>
+                      {clock(entry.total)} / {clock(entry.limit)}
+                    </Tag>
+                  }
+                >
+                  <div className="notice">
+                    {feedback(entry).map((t) => (
+                      <p key={t}>{t}</p>
+                    ))}
+                  </div>
+                  <small>バーは実績、縦線は目標時間を示します。</small>
+                  {entry.times.map((v, j) => {
+                    const scale = Math.max(1, ...entry.targets, ...entry.times)
+                    return (
+                      <div key={j} className="stack compact">
+                        <div className="between">
+                          <span className="grow">
+                            {j + 1}. {entry.titles[j]}
+                          </span>
+                          <small>
+                            {clock(v)} / {clock(entry.targets[j])}
+                          </small>
+                        </div>
+                        <div className={'time-track ' + (v > entry.targets[j] ? 'over' : '')}>
+                          <i style={{ width: (v * 100) / scale + '%' }} />
+                          <b style={{ left: (entry.targets[j] * 100) / scale + '%' }} />
+                        </div>
+                      </div>
+                    )
+                  })}
+                  {entry.transcript && (
+                    <details>
+                      <summary>文字起こし</summary>
+                      <p className="pre">{entry.transcript}</p>
+                    </details>
+                  )}
+                  {entry === d.history[0] && audioUrl && (
+                    <div className="stack">
+                      <audio style={{ width: '100%' }} controls src={audioUrl} />
+                      <Btn
+                        icon={Download}
+                        onClick={() =>
+                          download('practice.' + (audio.type.includes('mp4') ? 'm4a' : 'webm'), audio)
+                        }
+                      >
+                        録音を保存
+                      </Btn>
+                      <small>録音はこの画面を再読み込みするか、次の練習を記録すると消えます。</small>
+                    </div>
+                  )}
+                  <div className="between">
+                    <Btn
+                      icon={Trash2}
+                      variant="ghost warning"
+                      onClick={() => {
+                        if (confirm('この記録を削除しますか？')) {
+                          if (entry === d.history[0]) A(null)
+                          set({ ...d, history: d.history.filter((h) => h.id !== entry.id) })
+                        }
+                      }}
+                    >
+                      記録を削除
+                    </Btn>
+                    <Btn
+                      variant="primary"
+                      disabled={!d.decks.some((x) => x.id === entry.deck)}
+                      onClick={() => pick(d.decks.find((x) => x.id === entry.deck))}
+                    >
+                      もう一度練習
+                    </Btn>
+                  </div>
+                </Section>
+              </div>
+            </div>
+          ) : (
+            <Section>
+              <Blank title="最初の練習を記録しましょう">
+                <Btn onClick={() => go('studio')}>練習画面へ</Btn>
+              </Blank>
+            </Section>
+          )}
+        </>
+      )}
+      {dialog && (
+        <Dialog
+          title={
+            { settings: '発表の設定', edit: 'スライドとメモ', create: 'テキストから発表を作成' }[dialog]
+          }
+          close={() => Md('')}
+          submit={submit}
+          extra={
+            dialog === 'edit' &&
+            sheet &&
+            deck.slides.length > 1 && (
+              <Btn
+                icon={Trash2}
+                variant="ghost warning"
+                onClick={() => {
+                  if (confirm('このスライドを削除しますか？')) {
+                    patch({ ...deck, slides: deck.slides.filter((_, i) => i !== editing) })
+                    Md('')
+                  }
+                }}
+              >
+                削除
+              </Btn>
+            )
+          }
+        >
+          <Field label="タイトル">
+            <input
+              name="title"
+              defaultValue={dialog === 'edit' ? sheet?.title : dialog === 'settings' ? deck.title : ''}
+              required
+              maxLength={200}
+            />
+          </Field>
+          {dialog !== 'edit' && (
+            <Field label="持ち時間（分）">
+              <input
+                type="number"
+                required
+                min="1"
+                max="240"
+                step="0.5"
+                name="minutes"
+                defaultValue={dialog === 'settings' ? deck.minutes : 10}
+              />
+            </Field>
+          )}
+          {dialog === 'create' && (
+            <Field
+              label="スライド本文"
+              hint="各ページは1行目が見出しです。区切りは --- だけの行にします。"
+            >
+              <textarea
+                name="body"
+                rows={8}
+                required
+                placeholder={'研究の背景\nなぜ重要か\n---\n目的\n明らかにしたいこと'}
+              />
+            </Field>
+          )}
+          {dialog === 'settings' && (
+            <>
+              <Field label="発表言語">
+                <select name="language" defaultValue={deck.language}>
+                  <option value="ja">日本語</option>
+                  <option value="en">English</option>
+                </select>
+              </Field>
+              <FileBtn
+                accept={docs}
+                onFile={async (f) => {
+                  const value = await readDocument(f)
+                  if (value.length > 180000) throw Error('18万字以内の本文を使用してください。')
+                  T(value)
+                }}
+              >
+                論文を添付する
+              </FileBtn>
+              <Field label="質疑用の論文本文（任意）">
+                <textarea name="paper" rows={5} value={text} onChange={(e) => T(e.target.value)} />
+              </Field>
+            </>
+          )}
+          {dialog === 'edit' && (
+            <>
+              <Field
+                label="本文"
+                hint={
+                  sheet?.image ? 'PDFの見た目は変わりません。質疑で使うテキストを調整できます。' : ''
+                }
+              >
+                <textarea name="body" defaultValue={sheet?.body} />
+              </Field>
+              <Field label="発表者メモ">
+                <textarea name="notes" defaultValue={sheet?.notes} />
+              </Field>
+              <Field label="時間配分の重み" hint="2にすると重み1のスライドの約2倍の時間を割り当てます。">
+                <input
+                  type="number"
+                  name="weight"
+                  required
+                  min="0.1"
+                  max="100"
+                  step="0.1"
+                  defaultValue={sheet?.weight || 1}
+                />
+              </Field>
+            </>
+          )}
+        </Dialog>
+      )}
+    </>
+  )
+}
+createRoot(document.getElementById('root')).render(
+  <Boundary>
+    <Workspace {...{ App, demo, empty, validate, nav, guide, privacy }} />
+  </Boundary>,
+)

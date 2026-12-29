@@ -1,0 +1,26 @@
+{
+  "name": "presentation-coach",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "スライドを使った時間計測・発表練習・質疑応答のためのリハーサルツール",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build && node -e \"require('node:fs').writeFileSync('docs/.nojekyll','')\"",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "lucide-react": "0.577.0",
+    "fflate": "0.8.4",
+    "pdfjs-dist": "5.7.284"
+  },
+  "devDependencies": {
+    "vite": "7.3.8"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

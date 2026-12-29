@@ -1,0 +1,167 @@
+.stagecard {
+  position: relative;
+  background: var(--paper);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 16/9;
+  overflow: hidden;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  container-type: inline-size;
+  isolation: isolate;
+}
+.stagecard img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  position: absolute;
+}
+.stagecard .contentpage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 3cqw;
+  padding: 7cqw 8cqw;
+  border-top: 1.2cqw solid var(--accent);
+  overflow: hidden;
+  position: relative;
+}
+.contentpage:after {
+  content: '';
+  position: absolute;
+  width: 45cqw;
+  height: 45cqw;
+  right: -22cqw;
+  bottom: -20cqw;
+  border-radius: 50%;
+  background: var(--tint);
+  z-index: -1;
+}
+.stagecard h2 {
+  font-size: 4.5cqw;
+  line-height: 1.35;
+}
+.stagecard p {
+  font-size: 2.55cqw;
+  line-height: 1.68;
+  max-height: 65%;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.stagecard .slidecount {
+  font-size: 1.9cqw;
+  color: var(--accent);
+  letter-spacing: 0.08em;
+  font-weight: 650;
+}
+.coach {
+  display: grid;
+  grid-template-columns: minmax(0, 2.3fr) minmax(260px, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+.timevalue {
+  font-size: clamp(38px, 4.3vw, 72px);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  font-weight: 610;
+}
+.coach-ctrl {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.source-list {
+  max-height: 430px;
+  overflow: auto;
+  padding: 4px;
+}
+.time-track {
+  width: 100%;
+  height: 10px;
+  position: relative;
+  background: var(--soft);
+  border-radius: 8px;
+}
+.time-track i {
+  display: block;
+  height: 10px;
+  border-radius: 8px;
+  background: var(--accent);
+}
+.time-track.over i {
+  background: var(--amber);
+}
+.time-track b {
+  position: absolute;
+  width: 2px;
+  height: 16px;
+  top: -3px;
+  background: var(--fg);
+}
+.question-box {
+  font-size: clamp(18px, 2vw, 24px);
+  font-weight: 610;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.practice-full {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  background: var(--bg);
+  z-index: 10;
+  padding: max(15px, 2vw);
+}
+.practice-full .stagecard {
+  max-height: 72vh;
+}
+.stagecard .longtxt {
+  font-size: 2cqw;
+}
+.notespace {
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--soft);
+  min-height: 48px;
+}
+@media (max-width: 1030px) {
+  .coach {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .timerbox {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .timevalue {
+    font-size: 40px;
+  }
+}
+@media (max-width: 520px) {
+  .coach-ctrl {
+    justify-content: center;
+    gap: 6px;
+  }
+  .coach-ctrl .btn {
+    padding: 8px 10px;
+  }
+  .coach {
+    gap: 12px;
+  }
+  .practice-full {
+    padding: 12px;
+  }
+  .timerbox {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

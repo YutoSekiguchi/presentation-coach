@@ -197,7 +197,7 @@ export function feedback(rec) {
     const text = rec.transcript,
       words = rec.language === 'en' ? text.trim().split(/\s+/).length : text.replace(/\s/g, '').length
     notes.push(
-      '認識結果の話速は約' +
+      '文字起こしからみた話速は約' +
         Math.round((words * 60) / Math.max(1, rec.total)) +
         (rec.language === 'en' ? '語' : '字') +
         '/分。つなぎ言葉の候補は' +

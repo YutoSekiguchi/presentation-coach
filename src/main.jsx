@@ -57,7 +57,7 @@ import {
 } from 'lucide-react'
 import { demo, empty, validate, createDeck, timings, feedback, slide } from './model'
 import { importDeck } from './slides'
-import { docs, readDocument } from './reader'
+import { docs, readDocument, presentation } from './reader'
 import Questions from './questions'
 import { Stage, Rehearse } from './session'
 const nav = [
@@ -69,7 +69,7 @@ const nav = [
 const guide = [
   [
     '発表資料を追加',
-    'PDFは画像化して表示します。PowerPointはテキストのみです。台本を貼り付ける場合は --- の行で区切ってください。',
+    'PDFは画像化して表示します。PowerPointはスライドの文字と発表者ノートを取り込みます。台本を貼り付ける場合は --- の行で区切ってください。',
   ],
   ['時間を決める', '「発表の設定」で持ち時間と言語を決め、各ページの配分の重みを調整します。'],
   [
@@ -92,7 +92,8 @@ function App() {
     [busy, B] = S(''),
     [audio, A] = S(null),
     [hid, H] = S(''),
-    [text, T] = S('')
+    [text, T] = S(''),
+    [attach, previewNotes] = S(null)
   const [activeRun, setRun] = S(false)
   const deck = d.decks.find((x) => x.id === id) || d.decks[0]
   const current = deck ? clamp(index, 0, deck.slides.length - 1) : 0,
@@ -155,7 +156,7 @@ function App() {
     <Section>
       <Blank
         title="発表資料を追加しましょう"
-        note="PDFならスライドの見た目を維持できます。PowerPointは文字だけを取り込みます。"
+        note="PDFならスライドの見た目を維持できます。PowerPointではスライドの文字と発表者ノートを取り込みます。"
       >
         {file}
         {addText}
@@ -230,6 +231,40 @@ function App() {
   )
   return (
     <>
+      {attach && deck?.id === attach.id && (
+        <Dialog
+          title="発表者ノートを確認"
+          close={() => previewNotes(null)}
+          wide
+          save="この資料に反映"
+          submit={() => {
+            const slides = deck.slides.map((x, i) => ({ ...x, notes: attach.rows[i]?.notes || x.notes }))
+            patch({ ...deck, slides })
+            previewNotes(null)
+            notify('ノートを反映しました')
+          }}
+        >
+          <p>
+            {attach.name} ・ ノート {attach.rows.filter((t) => t.notes).length}枚
+          </p>
+          <div className="notice">
+            ページの順番を確認してください。ノートがあるページのメモを置き換えます。空欄は現在のメモを維持します。
+          </div>
+          <div className="list">
+            {attach.rows.map((r, i) => (
+              <article key={i}>
+                <b>
+                  {i + 1}. {deck.slides[i]?.title}
+                </b>
+                <div>
+                  <small>元のスライド　{r.text.split('\n')[0].slice(0, 100) || '見出しなし'}</small>
+                </div>
+                <p className="pre">{r.notes || '変更なし'}</p>
+              </article>
+            ))}
+          </div>
+        </Dialog>
+      )}
       {busy && (
         <div className="notice" role="status">
           読み込み中　{busy}
@@ -316,6 +351,44 @@ function App() {
                   </Btn>
                 </div>
                 <Stage deck={deck} index={current} />
+                <div className="stack compact">
+                  <div className="between">
+                    <b>
+                      発表者ノート　{deck.slides.filter((t) => t.notes?.trim()).length} /{' '}
+                      {deck.slides.length}枚
+                    </b>
+                    <FileBtn
+                      accept=".pptx"
+                      onFile={async (f) => {
+                        const rows = await presentation(f)
+                        if (rows.length !== deck.slides.length)
+                          throw Error(
+                            'PPTXは' +
+                              rows.length +
+                              '枚、現在の資料は' +
+                              deck.slides.length +
+                              '枚です。枚数が同じファイルを選択してください。',
+                          )
+                        if (rows.some((x) => x.notes.length > 30000))
+                          throw Error('1枚あたり3万文字以内にしてください。')
+                        if (!rows.some((x) => x.notes))
+                          throw Error('発表者ノートを検出できませんでした。')
+                        previewNotes({ id: deck.id, rows, name: f.name })
+                      }}
+                    >
+                      PPTXのノートを反映
+                    </FileBtn>
+                  </div>
+                  <small>
+                    PDFの見た目を保ったまま、同じ順番のPowerPointから話す内容を追加できます。
+                  </small>
+                  {deck.slides[current].notes && (
+                    <details key={current}>
+                      <summary>{current + 1}枚目のノートを見る</summary>
+                      <p className="pre">{deck.slides[current].notes}</p>
+                    </details>
+                  )}
+                </div>
                 <div className="source-list stack compact">
                   {deck.slides.map((t, j) => (
                     <div className="row nowrap" key={t.id}>

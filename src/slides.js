@@ -1,7 +1,22 @@
-import { readPages, pdfSource, pageString } from './reader'
+import { readPages, pdfSource, pageString, presentation } from './reader'
 import { createDeck, slide } from './model'
 export async function importDeck(file, progress) {
   const title = file.name.replace(/\.[^.]+$/, '')
+  if (/\.pptx$/i.test(file.name)) {
+    const rows = await presentation(file)
+    if (rows.length > 150 || rows.some((x) => x.text.length > 30000 || x.notes.length > 30000))
+      throw Error('150枚以内、各3万文字以内にしてください。')
+    if (!rows.some((r) => r.text || r.notes))
+      throw Error('文字やノートが見つかりません。図だけの資料はPDFにして開いてください。')
+    const deck = createDeck(
+      title,
+      rows.map((r) => r.text),
+    )
+    deck.slides.forEach((s, i) => {
+      s.notes = rows[i].notes
+    })
+    return deck
+  }
   if (!/\.pdf$/i.test(file.name)) {
     const pages = await readPages(file)
     if (pages.length > 150 || pages.some((p) => p.length > 30000))

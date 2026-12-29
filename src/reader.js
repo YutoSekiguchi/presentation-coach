@@ -31,6 +31,85 @@ export async function pageString(page) {
   }
   return txt.trim()
 }
+
+const nodes = (parent, name) => Array.from(parent?.getElementsByTagNameNS('*', name) || [])
+const paragraphs = (xml) =>
+  nodes(xml, 'p')
+    .map((p) =>
+      nodes(p, 't')
+        .map((n) => n.textContent)
+        .join(''),
+    )
+    .join('\n')
+    .trim()
+async function officeData(f, notes = false) {
+  if (f.size > 60 * 1024 * 1024) throw Error('60 MB以内のファイルを選択してください。')
+  let total = 0
+  const data = unzipSync(new Uint8Array(await f.arrayBuffer()), {
+    filter: (entry) => {
+      const allowed =
+        /^(?:ppt\/(?:slides\/slide\d+\.xml|presentation\.xml|_rels\/presentation\.xml\.rels)|word\/document\.xml)$/.test(
+          entry.name,
+        )
+      const speaker =
+        notes &&
+        /^ppt\/(?:slides\/_rels\/slide\d+\.xml\.rels|notesSlides\/notesSlide\d+\.xml)$/.test(entry.name)
+      if (!allowed && !speaker) return false
+      total += entry.originalSize
+      if (!Number.isFinite(total) || total > 24000000) throw Error('展開後のテキストが大きすぎます。')
+      return true
+    },
+  })
+  const get = (key) => {
+    if (!data[key]) return null
+    const text = strFromU8(data[key])
+    if (/<!DOCTYPE/i.test(text)) throw Error('このOffice文書のXMLは読み込めません。')
+    const xml = new DOMParser().parseFromString(text, 'application/xml')
+    if (nodes(xml, 'parsererror').length) throw Error('Office文書の文字を抽出できませんでした。')
+    return xml
+  }
+  return { data, get }
+}
+export async function presentation(f, notes = true) {
+  const { data, get } = await officeData(f, notes)
+  const list = Object.keys(data)
+    .filter((k) => /^ppt\/slides\/slide\d+\.xml$/.test(k))
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+  if (!list.length || list.length > 400) throw Error('スライドは1〜400枚で指定してください。')
+  const rel = (file, type) =>
+    nodes(get(file), 'Relationship').filter(
+      (t) => t.getAttribute('Type')?.endsWith('/' + type) && t.getAttribute('TargetMode') !== 'External',
+    )
+  const lookup = new Map(
+    rel('ppt/_rels/presentation.xml.rels', 'slide').map((t) => [
+      t.getAttribute('Id'),
+      t.getAttribute('Target'),
+    ]),
+  )
+  const ids = nodes(get('ppt/presentation.xml'), 'sldId')
+  const ordered = ids.map((node) => {
+    const rid = Array.from(node.attributes).find((a) => a.localName === 'id' && a.namespaceURI)?.value
+    const file = lookup.get(rid)?.match(/(?:^|\/)(slide\d+\.xml)$/)?.[1]
+    return file ? 'ppt/slides/' + file : null
+  })
+  const files =
+    ordered.length && ordered.every((k) => k && data[k]) && new Set(ordered).size === ordered.length
+      ? ordered
+      : list
+  return files.map((key) => {
+    const text = paragraphs(get(key))
+    if (!notes) return { text }
+    const file = key.split('/').at(-1)
+    const noteRef = rel('ppt/slides/_rels/' + file + '.rels', 'notesSlide')[0]
+      ?.getAttribute('Target')
+      ?.match(/(?:^|\/)(notesSlide\d+\.xml)$/)?.[1]
+    const target = noteRef && get('ppt/notesSlides/' + noteRef)
+    const content = nodes(target, 'sp').filter((n) =>
+      nodes(n, 'ph').some((p) => p.getAttribute('type') === 'body'),
+    )
+    return { text, notes: content.map(paragraphs).filter(Boolean).join('\n') }
+  })
+}
 export async function readPages(f, progress = () => {}) {
   if (f.size > 60 * 1024 * 1024) throw Error('60 MB以内のファイルを選択してください。')
   const ext = f.name.split('.').pop().toLowerCase()
@@ -48,23 +127,11 @@ export async function readPages(f, progress = () => {}) {
     } finally {
       await doc.destroy()
     }
-  } else if (ext === 'pptx' || ext === 'docx') {
-    let total = 0
-    const data = unzipSync(new Uint8Array(await f.arrayBuffer()), {
-      filter: (entry) => {
-        if (!/^(ppt\/slides\/slide\d+|word\/document)\.xml$/.test(entry.name)) return false
-        total += entry.originalSize
-        if (!Number.isFinite(total) || total > 24000000) throw Error('展開後のテキストが大きすぎます。')
-        return true
-      },
-    })
-    const order = Object.keys(data).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
-    pages = order.map((k) => {
-      const xml = new DOMParser().parseFromString(strFromU8(data[k]), 'application/xml')
-      return Array.from(xml.getElementsByTagNameNS('*', 'p'), (p) =>
-        Array.from(p.getElementsByTagNameNS('*', 't'), (n) => n.textContent).join(''),
-      ).join('\n')
-    })
+  } else if (ext === 'pptx') {
+    pages = (await presentation(f, false)).map((x) => x.text)
+  } else if (ext === 'docx') {
+    const { get } = await officeData(f)
+    pages = [paragraphs(get('word/document.xml'))]
   } else {
     if (f.size > 8 * 1024 * 1024) throw Error('テキストは8 MB以内で指定してください。')
     const txt = await f.text()

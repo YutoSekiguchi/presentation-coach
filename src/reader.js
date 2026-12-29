@@ -3,15 +3,20 @@ export async function pdfSource(f, password) {
   if (f.size > 60 * 1024 * 1024) throw Error('60 MB以内のPDFを選んでください。')
   const pdf = await import('pdfjs-dist/build/pdf.mjs')
   pdf.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default
+  pdf.GlobalWorkerOptions.rendererSrc = (
+    await import('pdfjs-dist/build/pdf.renderer.min.mjs?url')
+  ).default
+  const task = pdf.getDocument({
+    data: new Uint8Array(await f.arrayBuffer()),
+    isEvalSupported: false,
+    useSystemFonts: true,
+    stopAtErrors: false,
+    password,
+  })
   try {
-    return await pdf.getDocument({
-      data: new Uint8Array(await f.arrayBuffer()),
-      isEvalSupported: false,
-      useSystemFonts: true,
-      stopAtErrors: false,
-      password,
-    }).promise
+    return await task.promise
   } catch {
+    await task.destroy().catch(() => {})
     throw Error('PDFを開けません。パスワードのないPDFを指定してください。')
   }
 }
@@ -29,7 +34,7 @@ export async function pageString(page) {
     txt += item.str + (item.hasEOL ? '\n' : '')
     last = { y, x: x + item.width }
   }
-  return txt.trim()
+  return txt.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').trim()
 }
 
 const nodes = (parent, name) => Array.from(parent?.getElementsByTagNameNS('*', name) || [])
@@ -125,7 +130,7 @@ export async function readPages(f, progress = () => {}) {
         page.cleanup()
       }
     } finally {
-      await doc.destroy()
+      await doc.loadingTask.destroy()
     }
   } else if (ext === 'pptx') {
     pages = (await presentation(f, false)).map((x) => x.text)

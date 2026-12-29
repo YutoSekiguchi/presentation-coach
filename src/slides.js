@@ -45,6 +45,6 @@ export async function importDeck(file, progress) {
     }
     return deck
   } finally {
-    await doc.destroy()
+    await doc.loadingTask.destroy()
   }
 }

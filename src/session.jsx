@@ -1,4 +1,4 @@
-import { useState as S, useRef as R, useEffect as E } from 'react'
+import { useEffectEvent, useState, useRef, useEffect } from 'react'
 import {
   Mic,
   Play,
@@ -8,13 +8,12 @@ import {
   Minimize2,
   ChevronLeft,
   ChevronRight,
-  Timer,
   FolderOpen,
   Edit3,
   MessageCircle,
 } from 'lucide-react'
-import { Btn, Tag, Section, Heading, Meter, Field, Dialog, form, required, useKeys, useApp } from './ui'
-import { uid, clock, clamp, replaceBy } from './data'
+import { Btn, Tag, Section, Heading, Meter, useKeys, useApp, useEditing } from './ui'
+import { uid, clock, clamp } from './data'
 import { timings, bridge } from './model'
 export function Stage({ deck, index }) {
   const s = deck.slides[index]
@@ -45,29 +44,29 @@ export function Rehearse({
   activity,
   settings,
 }) {
-  const { page, go, notify, fail } = useApp()
-  const [live, run] = S(false),
-    [started, begin] = S(false),
-    [seconds, tick] = S(() => deck.slides.map(() => 0)),
-    [expanded, expand] = S(false),
-    [mic, record] = S(false),
-    [transcribe, trans] = S(false),
-    [busy, b] = S(false),
-    [heard, heardSet] = S(''),
-    [err, msg] = S('')
-  const rec = R(null),
-    stt = R(null),
-    raw = R(''),
-    due = R(null),
-    times = R(deck.slides.map(() => 0)),
-    at = R(index),
-    alive = R(true),
-    flow = R(false),
-    stillHere = R(page === 'studio')
+  const { page, go, notify } = useApp()
+  const [live, setLive] = useState(false),
+    [started, setStarted] = useState(false),
+    [seconds, setSeconds] = useState(() => deck.slides.map(() => 0)),
+    [expanded, setExpanded] = useState(false),
+    [mic, setMic] = useState(false),
+    [transcribe, setTranscribe] = useState(false),
+    [busy, setBusy] = useState(false),
+    [heard, setHeard] = useState(''),
+    [err, setErr] = useState('')
+  const rec = useRef(null),
+    stt = useRef(null),
+    raw = useRef(''),
+    due = useRef(null),
+    times = useRef(deck.slides.map(() => 0)),
+    at = useRef(index),
+    alive = useRef(true),
+    flow = useRef(false),
+    stillHere = useRef(page === 'studio')
   stillHere.current = page === 'studio'
-  E(() => {
+  useEffect(() => {
     activity(busy || started)
-  }, [busy, started])
+  }, [activity, busy, started])
   const s = deck.slides[index],
     target = timings(deck),
     sum = seconds.reduce((a, b) => a + b, 0),
@@ -79,7 +78,7 @@ export function Rehearse({
       const now = performance.now()
       times.current[at.current] += (now - due.current) / 1000
       due.current = now
-      tick([...times.current])
+      setSeconds([...times.current])
     }
   }
   const stopMedia = () => {
@@ -107,12 +106,12 @@ export function Rehearse({
       sr.onresult = (e) => {
         for (let k = e.resultIndex; k < e.results.length; k++)
           if (e.results[k].isFinal) raw.current += e.results[k][0].transcript + ' '
-        heardSet(raw.current)
+        setHeard(raw.current)
       }
       sr.onerror = (e) => {
         if (e.error !== 'aborted' && e.error !== 'no-speech') {
           flow.current = false
-          msg('音声認識を利用できません。タイマーは継続します。')
+          setErr('音声認識を利用できません。タイマーは継続します。')
         }
       }
       sr.onend = () => {
@@ -125,18 +124,20 @@ export function Rehearse({
       }
       sr.start()
     } catch {
-      msg('音声認識を開始できませんでした。')
+      setErr('音声認識を開始できませんでした。')
     }
   }
   async function play() {
     if (busy) return
-    msg('')
-    b(true)
+    setErr('')
+    setBusy(true)
     try {
       if (mic && !rec.current) {
         let stream
         try {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+          })
           if (!alive.current || !stillHere.current) {
             stream.getTracks().forEach((t) => t.stop())
             return
@@ -147,14 +148,19 @@ export function Rehearse({
             if (e.data.size) chunks.push(e.data)
           }
           r.onstop = () => {
-            if (alive.current && chunks.length) audioReady(new Blob(chunks, { type: r.mimeType }))
+            if (alive.current && chunks.length)
+              audioReady(
+                new Blob(chunks, {
+                  type: r.mimeType,
+                }),
+              )
           }
           r.start(1000)
           rec.current = r
         } catch {
           stream?.getTracks().forEach((t) => t.stop())
-          record(false)
-          msg('録音を開始できませんでした。マイクの許可を確認するか、録音なしで開始してください。')
+          setMic(false)
+          setErr('録音を開始できませんでした。マイクの許可を確認するか、録音なしで開始してください。')
           return
         }
       } else if (rec.current?.state === 'paused') rec.current.resume()
@@ -162,16 +168,16 @@ export function Rehearse({
       recognize()
       at.current = index
       due.current = performance.now()
-      run(true)
-      begin(true)
+      setLive(true)
+      setStarted(true)
     } finally {
-      b(false)
+      setBusy(false)
     }
   }
   function pause() {
     flush()
     due.current = null
-    run(false)
+    setLive(false)
     flow.current = false
     if (rec.current?.state === 'recording') rec.current.pause()
     if (stt.current) {
@@ -191,7 +197,7 @@ export function Rehearse({
     if (!started) return
     pause()
     stopMedia()
-    expand(false)
+    setExpanded(false)
     const entry = {
       id: uid(),
       deck: deck.id,
@@ -206,43 +212,37 @@ export function Rehearse({
       transcript: raw.current,
     }
     times.current = deck.slides.map(() => 0)
-    tick(times.current)
-    begin(false)
-    run(false)
-    heardSet('')
+    setSeconds(times.current)
+    setStarted(false)
+    setLive(false)
+    setHeard('')
     raw.current = ''
     setIndex(0)
     complete(entry)
   }
-  E(() => {
+  useEffect(() => {
     if (!live) return
     const id = setInterval(flush, 200)
     return () => clearInterval(id)
   }, [live])
-  E(() => {
+  useEffect(() => {
     alive.current = true
     return () => {
       alive.current = false
       stopMedia()
     }
   }, [])
-  E(() => {
-    if (!started) return
-    const leave = (e) => {
-      e.preventDefault()
-      e.returnValue = ''
+  useEditing(started || busy, '練習中の時間や音声は記録されていません。')
+  const pauseOnLeave = useEffectEvent(() => {
+    pause()
+    notify('計測を一時停止しました。練習画面で再開できます。')
+  })
+  useEffect(() => {
+    if (page !== 'studio') {
+      setExpanded(false)
+      if (live) pauseOnLeave()
     }
-    window.addEventListener('beforeunload', leave)
-    return () => window.removeEventListener('beforeunload', leave)
-  }, [started])
-  E(() => {
-    if (page !== 'studio') expand(false)
-    if (page !== 'studio' && live) {
-      pause()
-      expand(false)
-      notify('計測を一時停止しました。練習画面で再開できます。')
-    }
-  }, [page])
+  }, [page, live])
   useKeys((e) => {
     if (page !== 'studio') return
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -253,7 +253,7 @@ export function Rehearse({
       e.preventDefault()
       live ? pause() : play()
     }
-    if (e.key === 'Escape') expand(false)
+    if (e.key === 'Escape') setExpanded(false)
   })
   if (page !== 'studio') return null
   return (
@@ -264,7 +264,11 @@ export function Rehearse({
           '発表練習　／　' + deck.minutes + '分 ・ ' + (deck.language === 'ja' ? '日本語' : 'English')
         }
       >
-        <Btn variant="ghost" icon={expanded ? Minimize2 : Maximize2} onClick={() => expand(!expanded)}>
+        <Btn
+          variant="ghost"
+          icon={expanded ? Minimize2 : Maximize2}
+          onClick={() => setExpanded(!expanded)}
+        >
           {expanded ? '通常表示' : '集中表示'}
         </Btn>
         {!started && !busy && <Btn onClick={settings}>発表の設定</Btn>}
@@ -393,7 +397,7 @@ export function Rehearse({
                   type="checkbox"
                   disabled={!navigator.mediaDevices || !window.MediaRecorder}
                   checked={mic}
-                  onChange={(e) => record(e.target.checked)}
+                  onChange={(e) => setMic(e.target.checked)}
                 />
                 音声を録音
               </label>
@@ -403,7 +407,7 @@ export function Rehearse({
                   type="checkbox"
                   disabled={!Speech}
                   checked={transcribe}
-                  onChange={(e) => trans(e.target.checked)}
+                  onChange={(e) => setTranscribe(e.target.checked)}
                 />
                 ブラウザで文字起こし
               </label>

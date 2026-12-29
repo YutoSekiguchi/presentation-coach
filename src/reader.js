@@ -1,4 +1,38 @@
 import { unzipSync, strFromU8 } from 'fflate'
+
+const bundles = {
+  cMapUrl: 'pdf-cmaps.zip',
+  standardFontDataUrl: 'pdf-fonts.zip',
+  wasmUrl: 'pdf-images.zip',
+}
+const memory = new Map()
+function resources(file) {
+  if (!memory.has(file)) {
+    memory.set(
+      file,
+      fetch(new URL(file, document.baseURI), { credentials: 'omit', referrerPolicy: 'no-referrer' })
+        .then(async (response) => {
+          if (!response.ok) throw Error('PDF用リソースを取得できません。')
+          return unzipSync(new Uint8Array(await response.arrayBuffer()), {
+            filter: (f) => !f.name.startsWith('LICENSE'),
+          })
+        })
+        .catch((error) => {
+          memory.delete(file)
+          throw error
+        }),
+    )
+  }
+  return memory.get(file)
+}
+class PdfResourceReader {
+  async fetch({ kind, filename }) {
+    if (!Object.hasOwn(bundles, kind)) throw Error('Unknown PDF resource type')
+    const all = await resources(bundles[kind])
+    if (!Object.hasOwn(all, filename)) throw Error('Unknown PDF resource')
+    return all[filename].slice()
+  }
+}
 export async function pdfSource(f, password) {
   if (f.size > 60 * 1024 * 1024) throw Error('60 MB以内のPDFを選んでください。')
   const pdf = await import('pdfjs-dist/build/pdf.mjs')
@@ -7,6 +41,9 @@ export async function pdfSource(f, password) {
     await import('pdfjs-dist/build/pdf.renderer.min.mjs?url')
   ).default
   const task = pdf.getDocument({
+    BinaryDataFactory: PdfResourceReader,
+    useWorkerFetch: false,
+    cMapPacked: true,
     data: new Uint8Array(await f.arrayBuffer()),
     isEvalSupported: false,
     useSystemFonts: true,
@@ -26,7 +63,7 @@ export async function pageString(page) {
     txt = ''
   for (const item of content.items) {
     if (!('str' in item)) continue
-    const [a, b, c, d, x, y] = item.transform
+    const [, , , , x, y] = item.transform
     if (last && !txt.endsWith('\n')) {
       if (Math.abs(last.y - y) > Math.max(3, item.height * 0.55)) txt += '\n'
       else if (x - last.x > Math.max(1, item.height * 0.13)) txt += ' '

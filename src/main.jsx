@@ -1,59 +1,35 @@
-import { useFinder } from './ui'
-import { useState as S, useEffect as E, useMemo as M, useRef as R } from 'react'
-import { createRoot } from 'react-dom/client'
 import {
+  useFinder,
   Boundary,
   Workspace,
   Dialog,
   Btn,
   Tag,
-  Link,
   Heading,
   Field,
   Section,
   Blank,
-  Switches,
-  SearchBox,
   FileBtn,
-  Meter,
-  useKeys,
   useApp,
   form,
   required,
 } from './ui'
-import {
-  uid,
-  localDay,
-  dateText,
-  daysLeft,
-  countdown,
-  clock,
-  safeURL,
-  download,
-  csv,
-  textOf,
-  replaceBy,
-  clamp,
-  repoLink,
-} from './data'
+import { useState, useEffect, useMemo } from 'react'
+import { createRoot } from 'react-dom/client'
+import { clock, download, csv, replaceBy, clamp } from './data'
 import './app.css'
-
 import {
   Play,
   GalleryHorizontalEnd,
-  Mic2,
   MessageSquareText,
   History,
-  ChevronRight,
   Pencil,
   Trash2,
   Plus,
   FileUp,
   Download,
-  FolderOpen,
   ArrowUp,
   ArrowDown,
-  ClipboardList,
 } from 'lucide-react'
 import { demo, empty, validate, createDeck, timings, feedback, slide } from './model'
 import { importDeck } from './slides'
@@ -85,16 +61,16 @@ const privacy =
   'マイクは任意です。文字起こしをオンにするとブラウザの提供元に音声が送られる場合があります。'
 function App() {
   const { page, go, set, data: d, notify } = useApp(),
-    [id, C] = S(''),
-    [index, I] = S(0),
-    [dialog, Md] = S(''),
-    [editing, Z] = S(0),
-    [busy, B] = S(''),
-    [audio, A] = S(null),
-    [hid, H] = S(''),
-    [text, T] = S(''),
-    [attach, previewNotes] = S(null)
-  const [activeRun, setRun] = S(false)
+    [id, setId] = useState(''),
+    [index, setIndex] = useState(0),
+    [dialog, setDialog] = useState(''),
+    [editing, setEditing] = useState(0),
+    [busy, setBusy] = useState(''),
+    [audio, setAudio] = useState(null),
+    [hid, setHid] = useState(''),
+    [text, setText] = useState(''),
+    [attach, setAttach] = useState(null)
+  const [activeRun, setRun] = useState(false)
   const deck = d.decks.find((x) => x.id === id) || d.decks[0]
   const current = deck ? clamp(index, 0, deck.slides.length - 1) : 0,
     entry = d.history.find((v) => v.id === hid) || d.history[0]
@@ -103,8 +79,8 @@ function App() {
     d.history
       .slice(d.history.indexOf(entry) + 1)
       .find((other) => other.deck === entry.deck && other.titles.join('|') === entry.titles.join('|'))
-  const audioUrl = M(() => (audio ? URL.createObjectURL(audio) : null), [audio])
-  E(
+  const audioUrl = useMemo(() => (audio ? URL.createObjectURL(audio) : null), [audio])
+  useEffect(
     () => () => {
       if (audioUrl) URL.revokeObjectURL(audioUrl)
     },
@@ -112,23 +88,29 @@ function App() {
   )
   const targets = deck ? timings(deck) : []
   function pick(x, visit = true) {
-    C(x.id)
-    I(0)
+    setId(x.id)
+    setIndex(0)
     if (visit) go('studio')
   }
   function add(x) {
-    set({ ...d, decks: [x, ...d.decks] })
-    Md('')
+    set((prev) => ({
+      ...prev,
+      decks: [x, ...prev.decks],
+    }))
+    setDialog('')
     pick(x, false)
     go('library')
     notify('資料を追加しました。持ち時間と内容を確認してください。')
   }
   function patch(x) {
-    set({ ...d, decks: replaceBy(d.decks, x) })
+    set({
+      ...d,
+      decks: replaceBy(d.decks, x),
+    })
   }
   function editSlide(j) {
-    Z(j)
-    Md('edit')
+    setEditing(j)
+    setDialog('edit')
   }
   const file = (
     <FileBtn
@@ -136,11 +118,11 @@ function App() {
       icon={FileUp}
       accept=".pdf,.pptx,.txt,.md"
       onFile={async (f) => {
-        B('読込中')
+        setBusy('読込中')
         try {
-          add(await importDeck(f, B))
+          add(await importDeck(f, setBusy))
         } finally {
-          B('')
+          setBusy('')
         }
       }}
     >
@@ -148,20 +130,33 @@ function App() {
     </FileBtn>
   )
   const addText = (
-    <Btn icon={Plus} onClick={() => Md('create')}>
+    <Btn icon={Plus} onClick={() => setDialog('create')}>
       テキストで作成
     </Btn>
   )
   const start = (
-    <Section>
-      <Blank
-        title="発表資料を追加しましょう"
-        note="PDFならスライドの見た目を維持できます。PowerPointではスライドの文字と発表者ノートを取り込みます。"
-      >
-        {file}
-        {addText}
-      </Blank>
-    </Section>
+    <>
+      <Heading
+        title={{ studio: '発表練習', library: '発表資料', questions: '質疑応答' }[page]}
+        note={
+          {
+            studio: '資料と持ち時間を設定して、スライドごとの時間を記録できます。',
+            library: '手元の資料を読み込むか、テキストを区切ってスライドを作れます。',
+            questions: '発表内容に沿って日本語・英語の質問に答え、回答を残せます。',
+          }[page]
+        }
+      />
+      <Section>
+        <Blank
+          icon={FileUp}
+          title="発表資料を追加しましょう"
+          note="PDFならスライドの見た目を維持できます。PowerPointではスライドの文字と発表者ノートを取り込みます。"
+        >
+          {file}
+          {addText}
+        </Blank>
+      </Section>
+    </>
   )
   function submit(fd) {
     const f = form(fd)
@@ -184,30 +179,48 @@ function App() {
     if (dialog === 'edit') {
       const arr = deck.slides.slice()
       const base = arr[editing] || slide('', editing)
-      arr[editing] = { ...base, ...f, title: required(f.title), weight: Number(f.weight) }
-      patch({ ...deck, slides: arr })
+      arr[editing] = {
+        ...base,
+        ...f,
+        title: required(f.title),
+        weight: Number(f.weight),
+      }
+      patch({
+        ...deck,
+        slides: arr,
+      })
     }
-    Md('')
+    setDialog('')
   }
   const move = (j, k) => {
     const arr = deck.slides.slice()
     const [s] = arr.splice(j, 1)
     arr.splice(k, 0, s)
-    patch({ ...deck, slides: arr })
-    I(k)
+    patch({
+      ...deck,
+      slides: arr,
+    })
+    setIndex(k)
   }
   const sheet = deck?.slides[editing]
   const record = (x) => {
-    set((prev) => ({ ...prev, history: [x, ...prev.history] }))
-    H(x.id)
-    A(null)
+    set((prev) => ({
+      ...prev,
+      history: [x, ...prev.history],
+    }))
+    setHid(x.id)
+    setAudio(null)
     go('history')
   }
   useFinder(() =>
     activeRun
       ? []
       : [
-          ...d.decks.map((x) => ({ label: x.title, type: '発表資料', action: () => pick(x) })),
+          ...d.decks.map((x) => ({
+            label: x.title,
+            type: '発表資料',
+            action: () => pick(x),
+          })),
           ...d.decks.flatMap((x) =>
             x.slides.map((s, j) => ({
               label: s.title,
@@ -215,7 +228,7 @@ function App() {
               type: j + 1 + '枚目',
               action: () => {
                 pick(x)
-                I(j)
+                setIndex(j)
               },
             })),
           ),
@@ -223,7 +236,7 @@ function App() {
             label: r.title + ' ・ ' + clock(r.total),
             type: '記録',
             action: () => {
-              H(r.id)
+              setHid(r.id)
               go('history')
             },
           })),
@@ -234,13 +247,19 @@ function App() {
       {attach && deck?.id === attach.id && (
         <Dialog
           title="発表者ノートを確認"
-          close={() => previewNotes(null)}
+          close={() => setAttach(null)}
           wide
           save="この資料に反映"
           submit={() => {
-            const slides = deck.slides.map((x, i) => ({ ...x, notes: attach.rows[i]?.notes || x.notes }))
-            patch({ ...deck, slides })
-            previewNotes(null)
+            const slides = deck.slides.map((x, i) => ({
+              ...x,
+              notes: attach.rows[i]?.notes || x.notes,
+            }))
+            patch({
+              ...deck,
+              slides,
+            })
+            setAttach(null)
             notify('ノートを反映しました')
           }}
         >
@@ -275,24 +294,27 @@ function App() {
           key={deck.id + '-' + deck.slides.length + '-' + deck.minutes}
           deck={deck}
           index={current}
-          setIndex={I}
+          setIndex={setIndex}
           complete={record}
           activity={setRun}
           settings={() => {
-            T(deck.paper)
-            Md('settings')
+            setText(deck.paper)
+            setDialog('settings')
           }}
           editSlide={editSlide}
-          audioReady={A}
+          audioReady={setAudio}
         />
       ) : (
         page !== 'history' && start
       )}
       {page !== 'studio' && activeRun && (
-        <div className="notice between">
-          <span>計測を一時停止しました。資料を変更する前に練習を終了してください。</span>
-          <Btn onClick={() => go('studio')}>練習に戻る</Btn>
-        </div>
+        <>
+          {page === 'library' && <Heading title="発表資料" />}
+          <div className="notice between">
+            <span>計測を一時停止しました。資料を変更する前に練習を終了してください。</span>
+            <Btn onClick={() => go('studio')}>練習に戻る</Btn>
+          </div>
+        </>
       )}
       {page === 'library' && deck && !activeRun && (
         <>
@@ -334,8 +356,8 @@ function App() {
                   <Btn
                     icon={Pencil}
                     onClick={() => {
-                      T(deck.paper)
-                      Md('settings')
+                      setText(deck.paper)
+                      setDialog('settings')
                     }}
                   >
                     発表の設定
@@ -373,7 +395,11 @@ function App() {
                           throw Error('1枚あたり3万文字以内にしてください。')
                         if (!rows.some((x) => x.notes))
                           throw Error('発表者ノートを検出できませんでした。')
-                        previewNotes({ id: deck.id, rows, name: f.name })
+                        setAttach({
+                          id: deck.id,
+                          rows,
+                          name: f.name,
+                        })
                       }}
                     >
                       PPTXのノートを反映
@@ -394,7 +420,7 @@ function App() {
                     <div className="row nowrap" key={t.id}>
                       <button
                         className={'item grow ' + (current === j ? 'selected' : '')}
-                        onClick={() => I(j)}
+                        onClick={() => setIndex(j)}
                       >
                         <small>
                           {j + 1}枚目 ・ 目標 {clock(targets[j])}
@@ -442,7 +468,7 @@ function App() {
                           decks: d.decks.filter((x) => x.id !== deck.id),
                           qa: d.qa.filter((x) => x.deck !== deck.id),
                         })
-                        I(0)
+                        setIndex(0)
                       }
                     }}
                   >
@@ -455,7 +481,7 @@ function App() {
         </>
       )}
       {page === 'questions' && deck && (
-        <Questions key={deck.id} deck={deck} index={current} setIndex={I} />
+        <Questions key={deck.id} deck={deck} index={current} setIndex={setIndex} />
       )}
       {page === 'history' && (
         <>
@@ -487,7 +513,7 @@ function App() {
                     <button
                       key={h.id}
                       className={'item ' + (h.id === entry.id ? 'selected' : '')}
-                      onClick={() => H(h.id)}
+                      onClick={() => setHid(h.id)}
                     >
                       <h3>{h.title}</h3>
                       <small>
@@ -541,8 +567,16 @@ function App() {
                           </small>
                         )}
                         <div className={'time-track ' + (v > entry.targets[j] ? 'over' : '')}>
-                          <i style={{ width: (v * 100) / scale + '%' }} />
-                          <b style={{ left: (entry.targets[j] * 100) / scale + '%' }} />
+                          <i
+                            style={{
+                              width: (v * 100) / scale + '%',
+                            }}
+                          />
+                          <b
+                            style={{
+                              left: (entry.targets[j] * 100) / scale + '%',
+                            }}
+                          />
                         </div>
                       </div>
                     )
@@ -554,7 +588,13 @@ function App() {
                       onSubmit={(e) => {
                         e.preventDefault()
                         const value = new FormData(e.currentTarget).get('transcript').trim()
-                        set({ ...d, history: replaceBy(d.history, { ...entry, transcript: value }) })
+                        set({
+                          ...d,
+                          history: replaceBy(d.history, {
+                            ...entry,
+                            transcript: value,
+                          }),
+                        })
                         notify('話速の目安を更新しました')
                       }}
                     >
@@ -580,7 +620,13 @@ function App() {
                   )}
                   {entry === d.history[0] && audioUrl && (
                     <div className="stack">
-                      <audio style={{ width: '100%' }} controls src={audioUrl} />
+                      <audio
+                        style={{
+                          width: '100%',
+                        }}
+                        controls
+                        src={audioUrl}
+                      />
                       <Btn
                         icon={Download}
                         onClick={() =>
@@ -598,8 +644,11 @@ function App() {
                       variant="ghost warning"
                       onClick={() => {
                         if (confirm('この記録を削除しますか？')) {
-                          if (entry === d.history[0]) A(null)
-                          set({ ...d, history: d.history.filter((h) => h.id !== entry.id) })
+                          if (entry === d.history[0]) setAudio(null)
+                          set({
+                            ...d,
+                            history: d.history.filter((h) => h.id !== entry.id),
+                          })
                         }
                       }}
                     >
@@ -628,9 +677,13 @@ function App() {
       {dialog && (
         <Dialog
           title={
-            { settings: '発表の設定', edit: 'スライドとメモ', create: 'テキストから発表を作成' }[dialog]
+            {
+              settings: '発表の設定',
+              edit: 'スライドとメモ',
+              create: 'テキストから発表を作成',
+            }[dialog]
           }
-          close={() => Md('')}
+          close={() => setDialog('')}
           submit={submit}
           extra={
             dialog === 'edit' &&
@@ -641,8 +694,11 @@ function App() {
                 variant="ghost warning"
                 onClick={() => {
                   if (confirm('このスライドを削除しますか？')) {
-                    patch({ ...deck, slides: deck.slides.filter((_, i) => i !== editing) })
-                    Md('')
+                    patch({
+                      ...deck,
+                      slides: deck.slides.filter((_, i) => i !== editing),
+                    })
+                    setDialog('')
                   }
                 }}
               >
@@ -698,13 +754,13 @@ function App() {
                 onFile={async (f) => {
                   const value = await readDocument(f)
                   if (value.length > 180000) throw Error('18万字以内の本文を使用してください。')
-                  T(value)
+                  setText(value)
                 }}
               >
                 論文を添付する
               </FileBtn>
               <Field label="質疑用の論文本文（任意）">
-                <textarea name="paper" rows={5} value={text} onChange={(e) => T(e.target.value)} />
+                <textarea name="paper" rows={5} value={text} onChange={(e) => setText(e.target.value)} />
               </Field>
             </>
           )}
@@ -741,6 +797,16 @@ function App() {
 }
 createRoot(document.getElementById('root')).render(
   <Boundary>
-    <Workspace {...{ App, demo, empty, validate, nav, guide, privacy }} />
+    <Workspace
+      {...{
+        App,
+        demo,
+        empty,
+        validate,
+        nav,
+        guide,
+        privacy,
+      }}
+    />
   </Boundary>,
 )

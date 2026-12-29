@@ -1,51 +1,56 @@
-import { useState as S, useEffect as E } from 'react'
-import { Btn, Section, Heading, Field, Tag, useApp } from './ui'
-import {
-  Mic,
-  MessageSquareText,
-  Save,
-  Copy,
-  ArrowRight,
-  AudioLines,
-  RefreshCw,
-  Lightbulb,
-} from 'lucide-react'
+import { useState, useEffect, useMemo } from 'react'
+import { Btn, Section, Heading, Field, Tag, useApp, useEditing } from './ui'
+import { Save, Copy, ArrowRight, AudioLines, Lightbulb } from 'lucide-react'
 import { uid, download } from './data'
 import { questionFor, promptFor, followUp } from './model'
 export default function Questions({ deck, index, setIndex }) {
   const { data, set, notify } = useApp(),
-    [k, K] = S(0),
-    [answer, A] = S(''),
-    [custom, C] = S(''),
-    [drill, Drill] = S(false),
-    [working, W] = S(false),
-    [err, X] = S(''),
-    [availability, AV] = S('unavailable'),
-    [copied, P] = S(false)
+    [k, setK] = useState(0),
+    [answer, setAnswer] = useState(''),
+    [custom, setCustom] = useState(''),
+    [drill, setDrill] = useState(false),
+    [working, setWorking] = useState(false),
+    [err, setErr] = useState(''),
+    [availability, setAvailability] = useState('unavailable'),
+    [copied, setCopied] = useState(false)
   const info = questionFor(deck, index, k),
     question = custom || info.question
-  const opts = {
-    expectedInputs: [{ type: 'text', languages: ['ja', 'en'] }],
-    expectedOutputs: [{ type: 'text', languages: [deck.language] }],
-  }
-  E(() => {
+  useEditing(!!answer.trim(), '質疑の回答がまだ保存されていません。', true)
+  const opts = useMemo(
+    () => ({
+      expectedInputs: [
+        {
+          type: 'text',
+          languages: ['ja', 'en'],
+        },
+      ],
+      expectedOutputs: [
+        {
+          type: 'text',
+          languages: [deck.language],
+        },
+      ],
+    }),
+    [deck.language],
+  )
+  useEffect(() => {
     let active = true
     window.LanguageModel?.availability?.(opts)
       .then((s) => {
-        if (active) AV(s)
+        if (active) setAvailability(s)
       })
       .catch(() => {})
     return () => {
       active = false
       window.speechSynthesis?.cancel()
     }
-  }, [deck.language])
-  E(() => {
-    C('')
-    Drill(false)
-    A('')
-    X('')
-    P(false)
+  }, [opts])
+  useEffect(() => {
+    setCustom('')
+    setDrill(false)
+    setAnswer('')
+    setErr('')
+    setCopied(false)
   }, [index, k])
   function log() {
     if (!answer.trim()) return
@@ -67,23 +72,23 @@ export default function Questions({ deck, index, setIndex }) {
     notify('回答を記録しました')
   }
   async function ask() {
-    W(true)
-    X('')
+    setWorking(true)
+    setErr('')
     let session
     try {
       session = await window.LanguageModel.create(opts)
       const result = await session.prompt(promptFor(deck, index, answer, question))
       if (!result?.trim()) throw Error()
       log()
-      C(result.trim())
-      Drill(false)
-      A('')
-      P(false)
+      setCustom(result.trim())
+      setDrill(false)
+      setAnswer('')
+      setCopied(false)
     } catch {
-      X('端末のAIを利用できません。「次の質問」で練習を続けられます。')
+      setErr('端末のAIを利用できません。「次の質問」で練習を続けられます。')
     } finally {
       session?.destroy()
-      W(false)
+      setWorking(false)
     }
   }
   function speak() {
@@ -106,7 +111,10 @@ export default function Questions({ deck, index, setIndex }) {
               <select
                 disabled={working}
                 value={index}
-                onChange={(e) => setIndex(Number(e.target.value))}
+                onChange={(e) => {
+                  log()
+                  setIndex(Number(e.target.value))
+                }}
               >
                 {deck.slides.map((s, j) => (
                   <option key={s.id} value={j}>
@@ -127,7 +135,7 @@ export default function Questions({ deck, index, setIndex }) {
             <Field label="自分の回答">
               <textarea
                 value={answer}
-                onChange={(e) => A(e.target.value)}
+                onChange={(e) => setAnswer(e.target.value)}
                 rows={5}
                 placeholder={
                   deck.language === 'en'
@@ -146,7 +154,7 @@ export default function Questions({ deck, index, setIndex }) {
                 disabled={working}
                 onClick={() => {
                   log()
-                  K(k + 1)
+                  setK(k + 1)
                 }}
               >
                 次の質問
@@ -157,7 +165,7 @@ export default function Questions({ deck, index, setIndex }) {
                 disabled={!answer.trim() || working}
                 onClick={() => {
                   log()
-                  A('')
+                  setAnswer('')
                 }}
               >
                 回答を保存
@@ -169,16 +177,16 @@ export default function Questions({ deck, index, setIndex }) {
                 disabled={working}
                 onClick={() => {
                   log()
-                  C(followUp(deck, index, answer))
-                  Drill(true)
-                  A('')
-                  P(false)
+                  setCustom(followUp(deck, index, answer))
+                  setDrill(true)
+                  setAnswer('')
+                  setCopied(false)
                 }}
               >
                 回答をもとに深掘りする
               </Btn>
             )}
-            <small>「次の質問」に進むと入力した回答も保存します。</small>
+            <small>「次の質問」や対象の変更時には、入力した回答も保存します。</small>
           </Section>
           {!!history.length && (
             <Section
@@ -244,9 +252,9 @@ export default function Questions({ deck, index, setIndex }) {
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(promptFor(deck, index, answer, question))
-                    P(true)
+                    setCopied(true)
                   } catch {
-                    X('依頼文を選択してコピーしてください。')
+                    setErr('依頼文を選択してコピーしてください。')
                   }
                 }}
               >

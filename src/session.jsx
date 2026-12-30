@@ -1,6 +1,14 @@
-import { useEffectEvent, useState, useRef, useEffect } from 'react'
+import { memo, useCallback, useMemo, useEffectEvent, useState, useRef, useEffect } from 'react'
 import {
   Mic,
+  AudioLines,
+  Timer,
+  StickyNote,
+  CornerDownRight,
+  ZoomIn,
+  ZoomOut,
+  Captions,
+  Settings2,
   Play,
   Pause,
   Square,
@@ -12,25 +20,161 @@ import {
   Edit3,
   MessageCircle,
 } from 'lucide-react'
-import { Btn, Tag, Section, Heading, Meter, useKeys, useApp, useEditing } from './ui'
+import { Btn, Dialog, Tag, Section, Heading, Meter, useKeys, useApp, useEditing } from './ui'
 import { uid, clock, clamp } from './data'
-import { timings, bridge } from './model'
-export function Stage({ deck, index }) {
-  const s = deck.slides[index]
+import { timings, bridge, demo } from './model'
+const displayPage = (index) => String(index + 1).padStart(2, '0')
+function isTitleSlide(s, mode) {
+  const cover = demo.decks[0].slides[0]
+  return mode === 'demo' && s.title === cover.title && s.body === cover.body && !s.image
+}
+function InspectSlide({ s, index, close }) {
+  const [zoom, setZoom] = useState(1)
   return (
-    <div className="stagecard">
+    <Dialog wide title={displayPage(index) + '　' + s.title} close={close}>
+      <div className="row tight inspect-zoom">
+        <Btn
+          variant="icon"
+          icon={ZoomOut}
+          aria-label="縮小"
+          disabled={zoom <= 1}
+          onClick={() => setZoom(zoom - 0.5)}
+        />
+        <Btn variant="small" onClick={() => setZoom(1)} title="標準に戻す">
+          {zoom * 100}%
+        </Btn>
+        <Btn
+          variant="icon"
+          icon={ZoomIn}
+          aria-label="拡大"
+          disabled={zoom >= 4}
+          onClick={() => setZoom(zoom + 0.5)}
+        />
+      </div>
+      <div className="inspect-slide" tabIndex={0} role="region" aria-label="スライドの拡大表示">
+        {s.image ? (
+          <img alt={s.title} src={s.image} style={{ width: zoom * 100 + '%' }} />
+        ) : (
+          <p className="pre" style={{ fontSize: zoom * 17 + 'px' }}>
+            {s.body || s.title}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  )
+}
+export const Stage = memo(function Stage({ deck, index }) {
+  const { mode } = useApp()
+  const s = deck.slides[index]
+  const example = isTitleSlide(s, mode)
+  const [inspect, setInspect] = useState(false)
+  return (
+    <div className={'stagecard' + (example ? ' sample-cover' : '')}>
       {s.image ? (
         <img src={s.image} alt={s.title} />
       ) : (
         <div className="contentpage">
           <span className="slidecount">
-            SLIDE {String(index + 1).padStart(2, '0')} / {deck.slides.length}
+            SLIDE {displayPage(index)} / {deck.slides.length}
           </span>
-          <h2>{s.title}</h2>
-          <p className={s.body.length > 180 ? 'longtxt' : ''}>{s.body}</p>
+          <div key={s.id} className="slide-text" tabIndex={example ? undefined : 0}>
+            <h2
+              aria-label={example ? s.title : undefined}
+              className={s.title.length > 28 ? 'long-title' : ''}
+            >
+              {example ? s.title.replace('、', '、\n') : s.title}
+            </h2>
+            {s.body && <p className={s.body.length > 180 ? 'longtxt' : ''}>{s.body}</p>}
+          </div>
         </div>
       )}
+      {!example && (
+        <Btn
+          icon={ZoomIn}
+          variant="icon inspect-btn"
+          title="拡大して読む"
+          aria-label="拡大して読む"
+          onClick={() => setInspect(true)}
+        />
+      )}
+      {inspect && <InspectSlide s={s} index={index} close={() => setInspect(false)} />}
     </div>
+  )
+})
+const Filmstrip = memo(function Filmstrip({ deck, index, target, move }) {
+  const strip = useRef(null)
+  const { mode } = useApp()
+  useEffect(() => {
+    const list = strip.current
+    const el = list.children[index]
+    if (!el) return
+    const item = el.getBoundingClientRect(),
+      parent = list.getBoundingClientRect()
+    if (item.left < parent.left || item.right > parent.right)
+      list.scrollLeft += item.left - parent.left + (item.width - parent.width) / 2
+  }, [index])
+  return (
+    <div role="group" aria-label="スライド一覧" ref={strip} className="filmstrip">
+      {deck.slides.map((s, j) => (
+        <button
+          key={s.id}
+          aria-current={index === j ? 'step' : undefined}
+          aria-label={j + 1 + '枚目へ移動　' + s.title}
+          title={s.title + ' ・ ' + clock(target[j])}
+          onClick={() => move(j)}
+        >
+          {s.image ? (
+            <img loading="lazy" alt="" src={s.image} />
+          ) : (
+            <span className={'mini-page' + (isTitleSlide(s, mode) ? ' sample-cover' : '')}>
+              <span>{s.title}</span>
+            </span>
+          )}
+          <span className="thumb-num">
+            <b>{displayPage(j)}</b>
+            {clock(target[j])}
+          </span>
+        </button>
+      ))}
+    </div>
+  )
+})
+function TimeDial({ fraction }) {
+  const value = clamp(fraction, 0, 1)
+  return (
+    <svg viewBox="0 0 100 100" className="time-dial" aria-hidden>
+      <circle cx="50" cy="50" r="45" fill="none" stroke="#fff6df2e" strokeWidth="5" />
+      <circle
+        cx="50"
+        cy="50"
+        r="45"
+        fill="none"
+        pathLength="100"
+        stroke={fraction > 1 ? '#ffa898' : '#ffb288'}
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeDasharray={String(100 - value * 100) + ' 100'}
+        transform="rotate(-90 50 50)"
+      />
+      {Array.from({ length: 30 }, (_, j) => (
+        <path
+          key={j}
+          d={j % 5 ? 'M50 13v3' : 'M50 12v8'}
+          stroke="#ffeee1"
+          strokeWidth="1.8"
+          strokeOpacity={j % 5 ? 0.46 : 1}
+          transform={'rotate(' + j * 12 + ' 50 50)'}
+        />
+      ))}
+      <path
+        d="M50 50V25"
+        transform={'rotate(' + 360 * value + ' 50 50)'}
+        stroke="#ffab78"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+      <circle cx="50" cy="50" r="4" fill="#ffab78" />
+    </svg>
   )
 }
 export function Rehearse({
@@ -68,19 +212,19 @@ export function Rehearse({
     activity(busy || started)
   }, [activity, busy, started])
   const s = deck.slides[index],
-    target = timings(deck),
+    target = useMemo(() => timings(deck), [deck]),
     sum = seconds.reduce((a, b) => a + b, 0),
     left = deck.minutes * 60 - sum,
     remaining = target[index] - seconds[index]
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition
-  const flush = () => {
+  const flush = useCallback(() => {
     if (due.current !== null) {
       const now = performance.now()
       times.current[at.current] += (now - due.current) / 1000
       due.current = now
       setSeconds([...times.current])
     }
-  }
+  }, [])
   const stopMedia = () => {
     flow.current = false
     if (stt.current) {
@@ -187,12 +331,16 @@ export function Rehearse({
       stt.current = null
     }
   }
-  function move(n) {
-    flush()
-    const to = clamp(n, 0, deck.slides.length - 1)
-    at.current = to
-    setIndex(to)
-  }
+  const move = useCallback(
+    (n) => {
+      if (busy) return
+      flush()
+      const to = clamp(n, 0, deck.slides.length - 1)
+      at.current = to
+      setIndex(to)
+    },
+    [busy, deck.slides.length, flush, setIndex],
+  )
   function finish() {
     if (!started) return
     pause()
@@ -224,7 +372,7 @@ export function Rehearse({
     if (!live) return
     const id = setInterval(flush, 200)
     return () => clearInterval(id)
-  }, [live])
+  }, [live, flush])
   useEffect(() => {
     alive.current = true
     return () => {
@@ -253,34 +401,54 @@ export function Rehearse({
       e.preventDefault()
       live ? pause() : play()
     }
-    if (e.key === 'Escape') setExpanded(false)
   })
+  useEffect(() => {
+    if (!expanded) return
+    const dismiss = (e) => {
+      if (e.key === 'Escape' && !e.isComposing && !document.querySelector('dialog[open]'))
+        setExpanded(false)
+    }
+    window.addEventListener('keydown', dismiss)
+    return () => window.removeEventListener('keydown', dismiss)
+  }, [expanded])
   if (page !== 'studio') return null
   return (
-    <div className={expanded ? 'practice-full' : ''}>
+    <div className={'rehearsal' + (expanded ? ' practice-full' : '')}>
       <Heading
-        title={deck.title}
-        eyebrow={
-          '発表練習　／　' + deck.minutes + '分 ・ ' + (deck.language === 'ja' ? '日本語' : 'English')
+        title="発表練習"
+        note={
+          <span>
+            {deck.minutes}分　・　{deck.slides.length}枚　・　
+            {deck.language === 'ja' ? '日本語' : 'English'}
+            {(deck.title !== s.title || s.image) && <span className="deck-caption">{deck.title}</span>}
+          </span>
         }
       >
         <Btn
+          className="focus-mode"
           variant="ghost"
           icon={expanded ? Minimize2 : Maximize2}
-          onClick={() => setExpanded(!expanded)}
+          onClick={(e) => {
+            e.currentTarget.blur()
+            setExpanded(!expanded)
+          }}
         >
           {expanded ? '通常表示' : '集中表示'}
         </Btn>
-        {!started && !busy && <Btn onClick={settings}>発表の設定</Btn>}
-        {!started && (
+        {!expanded && !started && !busy && (
+          <Btn icon={Settings2} onClick={settings}>
+            発表の設定
+          </Btn>
+        )}
+        {!expanded && !started && !busy && (
           <Btn icon={FolderOpen} onClick={() => go('library')}>
             資料を変更
           </Btn>
         )}
       </Heading>
       <div className="coach">
-        <div className="stack">
-          <div className="compact-clock">
+        <div className="stack deck-rail">
+          <div className="compact-clock dark-clock">
             <div className="between">
               <b className={left < 0 ? 'red' : ''}>
                 {left < 0 ? '超過' : '残り'}　{clock(Math.ceil(Math.abs(left)))}
@@ -289,7 +457,7 @@ export function Rehearse({
                 {live ? '計測中' : 'ページ'}　{clock(seconds[index])} / {clock(target[index])}
               </span>
             </div>
-            <Meter label="残り時間の目安" value={sum} max={deck.minutes * 60} />
+            <Meter label="経過時間の目安" value={sum} max={deck.minutes * 60} />
           </div>
           <Stage deck={deck} index={index} />
           <div className="coach-ctrl">
@@ -337,13 +505,22 @@ export function Rehearse({
               )}
             </div>
           </div>
+          {!expanded && deck.slides.length > 1 && (
+            <Filmstrip deck={deck} index={index} move={move} target={target} />
+          )}
           {err && (
             <div role="alert" className="notice red">
               {err}
             </div>
           )}
           <Section
-            title="話すこと"
+            className="speaker-notes"
+            title={
+              <span className="row tight">
+                <StickyNote size={17} />
+                話すこと
+              </span>
+            }
             actions={
               <Btn
                 variant="ghost small"
@@ -362,19 +539,27 @@ export function Rehearse({
             集中表示を解除
           </small>
         </div>
-        <div className="stack">
+        <div className="stack coach-aside">
           <Section
-            className="stack compact timer-wide"
-            title={left < 0 ? '持ち時間を超過' : '残り時間'}
+            className="stack compact timer-wide dark-clock"
+            title={
+              <span className="row tight">
+                <Timer size={18} />
+                {left < 0 ? '持ち時間を超過' : '残り時間'}
+              </span>
+            }
             actions={
-              <Tag tone={live ? 'green' : 'gray'}>
+              <span className={live ? 'live state' : 'state'}>
                 {live ? '計測中' : started ? '停止中' : '準備完了'}
-              </Tag>
+              </span>
             }
           >
-            <div className={'timevalue ' + (left <= 0 ? 'red' : left < 30 ? 'amber' : '')}>
-              {left < 0 ? '+' : ''}
-              {clock(Math.ceil(Math.abs(left)))}
+            <div className="between clock-face">
+              <div className={'timevalue ' + (left <= 0 ? 'red' : left < 30 ? 'amber' : '')}>
+                {left < 0 ? '+' : ''}
+                {clock(Math.ceil(Math.abs(left)))}
+              </div>
+              <TimeDial fraction={sum / (deck.minutes * 60)} />
             </div>
             <Meter value={sum} max={deck.minutes * 60} label="経過時間" />
             <div className="between">
@@ -391,7 +576,15 @@ export function Rehearse({
             {remaining < 0 && <small className="amber">目安を{Math.ceil(-remaining)}秒超過</small>}
           </Section>
           {!started ? (
-            <Section title="音声オプション" className="stack compact">
+            <Section
+              title={
+                <span className="row tight">
+                  <AudioLines size={18} />
+                  音声オプション
+                </span>
+              }
+              className="stack compact audio-choices"
+            >
               <label className="check">
                 <input
                   type="checkbox"
@@ -399,7 +592,7 @@ export function Rehearse({
                   checked={mic}
                   onChange={(e) => setMic(e.target.checked)}
                 />
-                音声を録音
+                <Mic size={16} /> 音声を録音
               </label>
               <small>録音は練習後に手動で保存できます。</small>
               <label className="check">
@@ -409,7 +602,7 @@ export function Rehearse({
                   checked={transcribe}
                   onChange={(e) => setTranscribe(e.target.checked)}
                 />
-                ブラウザで文字起こし
+                <Captions size={16} /> ブラウザで文字起こし
               </label>
               <small>
                 {Speech
@@ -427,10 +620,18 @@ export function Rehearse({
               {transcribe && <p className="muted">{heard.slice(-240) || '音声を待っています'}</p>}
             </div>
           )}
-          <Section title="次へのつなぎ">
+          <Section
+            className="next-bridge"
+            title={
+              <span className="row tight">
+                <CornerDownRight size={17} />
+                次へのつなぎ
+              </span>
+            }
+          >
             <p>{bridge(deck, index)}</p>
           </Section>
-          {!started && (
+          {!started && !expanded && (
             <Btn icon={MessageCircle} onClick={() => go('questions')}>
               このスライドで質疑練習
             </Btn>

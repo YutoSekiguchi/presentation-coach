@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Btn, Section, Heading, Field, Tag, useApp, useEditing } from './ui'
-import { Save, Copy, ArrowRight, AudioLines, Lightbulb } from 'lucide-react'
+import { Save, Copy, ArrowRight, AudioLines, Lightbulb, Quote } from 'lucide-react'
 import { uid, download } from './data'
-import { questionFor, promptFor, followUp } from './model'
+import { questionTypes, questionFor, promptFor, followUp } from './model'
 export default function Questions({ deck, index, setIndex }) {
   const { data, set, notify } = useApp(),
     [k, setK] = useState(0),
@@ -46,6 +46,7 @@ export default function Questions({ deck, index, setIndex }) {
     }
   }, [opts])
   useEffect(() => {
+    window.speechSynthesis?.cancel()
     setCustom('')
     setDrill(false)
     setAnswer('')
@@ -123,19 +124,47 @@ export default function Questions({ deck, index, setIndex }) {
                 ))}
               </select>
             </Field>
-            <div className="between">
-              <Tag>{custom ? (drill ? '深掘り練習' : '端末AI') : info.type + ' ・ 練習問題'}</Tag>
-              {window.speechSynthesis && (
-                <Btn variant="small" icon={AudioLines} onClick={speak}>
-                  読み上げ
-                </Btn>
-              )}
+            <div className="question-topics" role="group" aria-label="質問の観点">
+              {questionTypes.map((type, i) => (
+                <button
+                  key={type}
+                  type="button"
+                  aria-pressed={!custom && k % questionTypes.length === i}
+                  disabled={working}
+                  onClick={() => {
+                    if (!custom && k % questionTypes.length === i) return
+                    log()
+                    setK((Math.floor(k / questionTypes.length) + 1) * questionTypes.length + i)
+                  }}
+                >
+                  {type}
+                </button>
+              ))}
             </div>
-            <p className="question-box">{question}</p>
+            <div className="question-card">
+              <div className="between">
+                <span className="row tight">
+                  <Quote aria-hidden size={19} />
+                  <Tag>{custom ? (drill ? '深掘り練習' : '端末AI') : info.type + ' ・ 練習問題'}</Tag>
+                </span>
+                {window.speechSynthesis && (
+                  <Btn variant="small" icon={AudioLines} onClick={speak}>
+                    読み上げ
+                  </Btn>
+                )}
+              </div>
+              <p className="question-box" aria-live="polite" lang={deck.language}>
+                {question}
+              </p>
+            </div>
             <Field label="自分の回答">
               <textarea
                 value={answer}
-                onChange={(e) => setAnswer(e.target.value)}
+                disabled={working}
+                onChange={(e) => {
+                  setAnswer(e.target.value)
+                  setCopied(false)
+                }}
                 rows={5}
                 placeholder={
                   deck.language === 'en'
@@ -186,7 +215,7 @@ export default function Questions({ deck, index, setIndex }) {
                 回答をもとに深掘りする
               </Btn>
             )}
-            <small>「次の質問」や対象の変更時には、入力した回答も保存します。</small>
+            <small>質問やスライドを切り替えると、入力した回答を保存します。</small>
           </Section>
           {!!history.length && (
             <Section

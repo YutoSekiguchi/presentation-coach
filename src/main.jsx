@@ -1,4 +1,5 @@
 import {
+  Shortcuts,
   useFinder,
   Boundary,
   Workspace,
@@ -152,6 +153,7 @@ function App() {
       <Section>
         <Blank
           icon={FileUp}
+          welcome
           title="発表資料を追加しましょう"
           note="PDFならスライドの見た目を維持できます。PowerPointではスライドの文字と発表者ノートを取り込みます。"
         >
@@ -247,6 +249,18 @@ function App() {
   )
   return (
     <>
+      {!activeRun && (
+        <Shortcuts
+          title="発表資料"
+          icon={GalleryHorizontalEnd}
+          items={d.decks.slice(0, 4).map((x) => ({
+            label: x.title,
+            selected: x === deck && page === 'studio',
+            action: () => pick(x),
+          }))}
+          more={() => go('library')}
+        />
+      )}
       {attach && deck?.id === attach.id && (
         <Dialog
           title="発表者ノートを確認"
@@ -672,7 +686,11 @@ function App() {
             </div>
           ) : (
             <Section>
-              <Blank title="最初の練習を記録しましょう">
+              <Blank
+                icon={History}
+                title="最初の練習を記録しましょう"
+                note="練習を終えると、スライドごとの所要時間や目標との差を振り返れます。"
+              >
                 <Btn onClick={() => go('studio')}>練習画面へ</Btn>
               </Blank>
             </Section>

@@ -120,6 +120,7 @@ const questions = [
     '先行研究との比較・貢献・裏付け',
   ],
 ]
+export const questionTypes = questions.map((x) => x[0])
 export function questionFor(deck, i, k) {
   const x = questions[k % questions.length],
     en = deck.language === 'en'

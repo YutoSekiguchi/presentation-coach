@@ -1,4 +1,6 @@
 import { ReceiveMaterial } from './receive'
+import { ScriptEditor } from './ScriptEditor'
+import { rehearsalSummary } from './scriptModel'
 import {
   Shortcuts,
   useFinder,
@@ -62,7 +64,7 @@ const guide = [
 const privacy =
   'マイクは任意です。文字起こしをオンにするとブラウザの提供元に音声が送られる場合があります。'
 function App() {
-  const { page, go, set, data: d, notify } = useApp(),
+  const { page, go, set, data: d, notify, mode } = useApp(),
     [id, setId] = useState(() => new URLSearchParams(location.hash.slice(1)).get('deck') || ''),
     [index, setIndex] = useState(0),
     [dialog, setDialog] = useState(''),
@@ -102,6 +104,16 @@ function App() {
       }
       pick(requested)
     }
+    if (
+      query.get('script') === '1' &&
+      !activeRun &&
+      !busy &&
+      !dialog &&
+      !attach &&
+      !document.querySelector('dialog[open]')
+    )
+      setDialog('script')
+    query.delete('script')
     query.delete('deck')
     history.replaceState(
       null,
@@ -238,10 +250,22 @@ function App() {
   }
   const sheet = deck?.slides[editing]
   const record = (x) => {
-    set((prev) => ({
-      ...prev,
-      history: [x, ...prev.history],
-    }))
+    set(
+      (prev) => ({
+        ...prev,
+        history: [x, ...prev.history],
+      }),
+      true,
+      () => {
+        if (mode !== 'personal' || window.parent === window || location.search !== '?workspace=1') return
+        try {
+          if (window.parent.document.documentElement.dataset.product === 'research-os')
+            window.parent.postMessage(rehearsalSummary(x), location.origin)
+        } catch {
+          /* A standalone record does not depend on a host. */
+        }
+      },
+    )
     setHid(x.id)
     setAudio(null)
     go('history')
@@ -372,6 +396,7 @@ function App() {
             setDialog('settings')
           }}
           editSlide={editSlide}
+          script={() => setDialog('script')}
           audioReady={setAudio}
           loading={!!busy}
         />
@@ -751,7 +776,23 @@ function App() {
           )}
         </>
       )}
-      {dialog && (
+      {dialog === 'script' && deck && (
+        <ScriptEditor
+          key={deck.id}
+          deck={deck}
+          index={current}
+          save={patch}
+          history={d.history}
+          close={(practice) => {
+            setDialog('')
+            if (practice === true) {
+              setIndex(0)
+              go('studio')
+            }
+          }}
+        />
+      )}
+      {dialog && dialog !== 'script' && (
         <Dialog
           title={
             {

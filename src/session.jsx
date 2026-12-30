@@ -185,6 +185,7 @@ export function Rehearse({
   audioReady,
   loading,
   editSlide,
+  script,
   activity,
   settings,
 }) {
@@ -440,6 +441,11 @@ export function Rehearse({
         >
           {expanded ? '通常表示' : '集中表示'}
         </Btn>
+        {!expanded && !started && !busy && (
+          <Btn icon={StickyNote} onClick={script}>
+            台本
+          </Btn>
+        )}
         {!expanded && !started && !busy && (
           <Btn icon={Settings2} onClick={settings}>
             発表の設定

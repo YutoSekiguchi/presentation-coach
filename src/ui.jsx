@@ -868,7 +868,7 @@ export function Workspace({ App, demo, empty, nav, validate, guide, privacy, por
       localStorage.setItem(cfg.name + ':theme', theme)
     } catch {}
   }, [theme])
-  function set(next, undo = true) {
+  function set(next, undo = true, committed) {
     const prev = current.current
     if (!prev || store?.session !== prev.session) return
     const data = typeof next === 'function' ? next(prev.data) : next
@@ -893,6 +893,7 @@ export function Workspace({ App, demo, empty, nav, validate, guide, privacy, por
         const val = await pack(data, current.current.secret)
         await writeSlot(prev.slot, val, old.current)
         old.current = val.id
+        committed?.()
       })
       .catch((err) => {
         dead.current = true

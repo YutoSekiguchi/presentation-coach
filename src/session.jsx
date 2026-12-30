@@ -418,9 +418,14 @@ export function Rehearse({
         title="発表練習"
         note={
           <span>
+            {deck.timeUnconfirmed ? '練習用の初期値 ' : ''}
             {deck.minutes}分　・　{deck.slides.length}枚　・　
             {deck.language === 'ja' ? '日本語' : 'English'}
-            {(deck.title !== s.title || s.image) && <span className="deck-caption">{deck.title}</span>}
+            {(deck.title !== s.title || s.image) && (
+              <span className="deck-caption" title={deck.title}>
+                {deck.title}
+              </span>
+            )}
           </span>
         }
       >

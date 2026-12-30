@@ -1,6 +1,6 @@
-const files = ["assets/index-CD1IyA3C.css","assets/index-D42dAPXI.js","assets/pdf-CSBJaSV9.js","assets/pdf.renderer.min-BblVeTCm.mjs","assets/pdf.renderer.min-DOpIcJ78.js","assets/pdf.worker.min-Bv8u2HKX.js","assets/pdf.worker.min-CIqJB0yW.mjs","icon-192.png","icon-512.png","icon.svg","index.html","manifest.webmanifest","pdf-cmaps.zip","pdf-fonts.zip","pdf-images.zip","suite/art-presentation-coach.svg","suite/paper-checker.svg","suite/paper-radar.svg","suite/pen.svg","suite/pp-checker-replay.svg","suite/presentation-coach.svg","suite/project-dock.svg","suite/research-os.svg"]
-const entry = "assets/index-D42dAPXI.js"
-const revision = "3e9d6b9554af37fb6398"
+const files = ["assets/index-BuWQEc6o.js","assets/index-BxIrHGuO.css","assets/pdf-CSBJaSV9.js","assets/pdf.renderer.min-BblVeTCm.mjs","assets/pdf.renderer.min-DOpIcJ78.js","assets/pdf.worker.min-Bv8u2HKX.js","assets/pdf.worker.min-CIqJB0yW.mjs","icon-192.png","icon-512.png","icon.svg","index.html","manifest.webmanifest","pdf-cmaps.zip","pdf-fonts.zip","pdf-images.zip","suite/art-presentation-coach.svg","suite/paper-checker.svg","suite/paper-radar.svg","suite/pen.svg","suite/pp-checker-replay.svg","suite/presentation-coach.svg","suite/project-dock.svg","suite/research-os.svg"]
+const entry = "assets/index-BuWQEc6o.js"
+const revision = "85c81ee44341f205c24b"
 // The build prepends the version and the exact public file list. Input files,
 // API responses, other apps, and IndexedDB content never enter this cache.
 const scope = self.registration.scope

@@ -542,7 +542,12 @@ body:has(.practice-full) {
     margin-bottom: 14px;
   }
   .deck-caption {
-    display: none;
+    display: block;
+    max-width: min(100%, 78vw);
+    padding: 0;
+    margin: 2px 0 0;
+    border: 0;
+    color: var(--text);
   }
   .rehearsal .heading > div:first-child {
     flex-basis: auto;
@@ -687,6 +692,8 @@ body:has(.practice-full) {
     white-space: nowrap;
   }
   .rehearsal .heading:has(.actions .btn + .btn) .sub {
+    flex: 1 1 180px;
+    min-width: 0;
     margin-top: 0;
   }
 }

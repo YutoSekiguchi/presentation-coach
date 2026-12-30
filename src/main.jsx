@@ -1,3 +1,4 @@
+import { ReceiveMaterial } from './receive'
 import {
   Shortcuts,
   useFinder,
@@ -62,7 +63,7 @@ const privacy =
   'マイクは任意です。文字起こしをオンにするとブラウザの提供元に音声が送られる場合があります。'
 function App() {
   const { page, go, set, data: d, notify } = useApp(),
-    [id, setId] = useState(''),
+    [id, setId] = useState(() => new URLSearchParams(location.hash.slice(1)).get('deck') || ''),
     [index, setIndex] = useState(0),
     [dialog, setDialog] = useState(''),
     [editing, setEditing] = useState(0),
@@ -123,7 +124,7 @@ function App() {
       onFile={async (f) => {
         setBusy('読込中')
         try {
-          add(await importDeck(f, setBusy))
+          add({ ...(await importDeck(f, setBusy)), timeUnconfirmed: true })
         } finally {
           setBusy('')
         }
@@ -179,6 +180,7 @@ function App() {
         title: required(f.title),
         language: f.language,
         minutes: Number(f.minutes),
+        timeUnconfirmed: false,
         paper: f.paper,
       })
     if (dialog === 'edit') {
@@ -249,6 +251,29 @@ function App() {
   )
   return (
     <>
+      {!activeRun && (
+        <ReceiveMaterial
+          action="練習で使う"
+          context="発表資料に追加します。すでに同じ版を取り込んだ場合は、その練習画面が開きます。"
+          receive={async (file, source) => {
+            const prior = d.decks.find((deck) => deck.researchVersion === source.version)
+            if (prior) {
+              pick(prior)
+              notify('登録済みの資料を開きました')
+              return
+            }
+            if (!/\.(pdf|txt|pptx|md)$/i.test(file.name))
+              throw Error('PDF、PPTX、テキストを選んでください。')
+            try {
+              setBusy('読込中')
+              const result = await importDeck(file, setBusy)
+              add({ ...result, researchVersion: source.version, timeUnconfirmed: true })
+            } finally {
+              setBusy('')
+            }
+          }}
+        />
+      )}
       {!activeRun && (
         <Shortcuts
           title="発表資料"
@@ -356,8 +381,8 @@ function App() {
                     >
                       <h3>{x.title}</h3>
                       <small>
-                        {x.slides.length}枚 ・ {x.minutes}分 ・{' '}
-                        {x.language === 'en' ? 'English' : '日本語'}
+                        {x.slides.length}枚 ・ {x.timeUnconfirmed ? '初期値 ' : ''}
+                        {x.minutes}分 ・ {x.language === 'en' ? 'English' : '日本語'}
                       </small>
                     </button>
                   ))}
@@ -385,6 +410,7 @@ function App() {
               >
                 <div className="between">
                   <small>
+                    {deck.timeUnconfirmed ? '初期値 ' : ''}
                     {deck.minutes}分 ・ {deck.slides.length}枚 ・ 論文{deck.paper ? 'あり' : '未設定'}
                   </small>
                   <Btn icon={Play} variant="primary" onClick={() => go('studio')}>

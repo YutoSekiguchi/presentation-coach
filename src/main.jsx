@@ -16,7 +16,7 @@ import {
   form,
   required,
 } from './ui'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useEffectEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { clock, download, csv, replaceBy, clamp } from './data'
 import './app.css'
@@ -88,6 +88,33 @@ function App() {
     },
     [audioUrl],
   )
+  const linkToDeck = useEffectEvent(() => {
+    const query = new URLSearchParams(location.hash.slice(1))
+    const target = query.get('deck')
+    if (!target) return
+    const requested = d.decks.find((x) => x.id === target)
+    if (!requested)
+      return notify('指定された発表資料が見つかりません。資料一覧を確認してください。', true)
+    if (requested.id !== deck?.id) {
+      if (activeRun || busy || dialog || attach || document.querySelector('dialog[open]')) {
+        notify('練習や編集中の内容を保持しています。終了後に資料を切り替えてください。', true)
+        return
+      }
+      pick(requested)
+    }
+    query.delete('deck')
+    history.replaceState(
+      null,
+      '',
+      location.pathname + location.search + (query.size ? '#' + query.toString() : ''),
+    )
+  })
+  useEffect(() => {
+    const open = () => linkToDeck()
+    open()
+    window.addEventListener('hashchange', open)
+    return () => window.removeEventListener('hashchange', open)
+  }, [])
   const targets = deck ? timings(deck) : []
   function pick(x, visit = true) {
     setId(x.id)
@@ -417,6 +444,7 @@ function App() {
                     練習画面へ
                   </Btn>
                 </div>
+                {deck.sourceLabel && <small>{deck.sourceLabel}</small>}
                 <Stage deck={deck} index={current} />
                 <div className="stack compact">
                   <div className="between">

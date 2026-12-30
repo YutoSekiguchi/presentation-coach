@@ -112,8 +112,10 @@ function App() {
     setEditing(j)
     setDialog('edit')
   }
-  const file = (
+  const fileInput = (dropOnly = false) => (
     <FileBtn
+      dropOnly={dropOnly}
+      disabled={!!busy || activeRun}
       variant="primary"
       icon={FileUp}
       accept=".pdf,.pptx,.txt,.md"
@@ -129,6 +131,7 @@ function App() {
       資料を読み込む
     </FileBtn>
   )
+  const file = fileInput()
   const addText = (
     <Btn icon={Plus} onClick={() => setDialog('create')}>
       テキストで作成
@@ -284,6 +287,7 @@ function App() {
           </div>
         </Dialog>
       )}
+      {deck && page === 'studio' && !activeRun && fileInput(true)}
       {busy && (
         <div className="notice" role="status">
           読み込み中　{busy}
@@ -303,6 +307,7 @@ function App() {
           }}
           editSlide={editSlide}
           audioReady={setAudio}
+          loading={!!busy}
         />
       ) : (
         page !== 'history' && start

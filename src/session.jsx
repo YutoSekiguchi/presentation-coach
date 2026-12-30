@@ -24,8 +24,7 @@ export function Stage({ deck, index }) {
       ) : (
         <div className="contentpage">
           <span className="slidecount">
-            {deck.language === 'en' ? 'SLIDE' : 'SLIDE'} {String(index + 1).padStart(2, '0')} /{' '}
-            {deck.slides.length}
+            SLIDE {String(index + 1).padStart(2, '0')} / {deck.slides.length}
           </span>
           <h2>{s.title}</h2>
           <p className={s.body.length > 180 ? 'longtxt' : ''}>{s.body}</p>
@@ -40,6 +39,7 @@ export function Rehearse({
   setIndex,
   complete,
   audioReady,
+  loading,
   editSlide,
   activity,
   settings,
@@ -128,7 +128,7 @@ export function Rehearse({
     }
   }
   async function play() {
-    if (busy) return
+    if (busy || loading) return
     setErr('')
     setBusy(true)
     try {
@@ -321,7 +321,7 @@ export function Rehearse({
             <div className="row tight">
               <Btn
                 variant="primary"
-                disabled={busy}
+                disabled={busy || loading}
                 icon={live ? Pause : Play}
                 onClick={(e) => {
                   e.currentTarget.blur()
